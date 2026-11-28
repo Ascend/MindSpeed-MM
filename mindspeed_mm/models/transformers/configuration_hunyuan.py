@@ -1,4 +1,5 @@
 # Copyright 2026 Huawei Technologies Co., Ltd.
+# Copyright (c) 2025 Tencent. All rights reserved.
 # Licensed under the TENCENT HUNYUAN COMMUNITY LICENSE AGREEMENT (the "License");
 #     https://github.com/Tencent-Hunyuan/HunyuanImage-3.0/blob/main/LICENSE
 # ==============================================================================
