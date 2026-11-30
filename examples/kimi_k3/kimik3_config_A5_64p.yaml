@@ -102,6 +102,14 @@ model:
 
 # 优化特性配置
 features:
+  swap_plan:
+    capacity_mb: 16384
+    keep_rate: 0
+    enable_prefetch: True
+    cpu_arena_slab_size_mb: 2048.0
+    cpu_arena_pool_policy: standard
+    pin_memory: True
+    eviction_policy: fifo
   loss_cfg:
     loss_type: default
   enable_chunk_loss: true
@@ -117,13 +125,15 @@ features:
       - vision_tower.encoder.blocks.{*}
       - language_model.model.layers.{*}
     op_replay_scopes:
-      - name: moe_router
+      - name: skip_gmm
         apply_modules:
-          - language_model.model.layers.{*}.block_sparse_moe.gate # 跳过MoE路由重计算
+          - language_model.model.layers.{0-80}
+        quantizer: fp8_blockwise
         save_rng: false
         cache_ops:
-          - aten.linear.default
-          - aten.topk.default
+          - aten.matmul.default
+          - npu.npu_alltoallv_gmm.default
+          - npu.npu_gmm_alltoallv.default
   # activation offload 配置（skip_*_recompute 的层号簿记依赖此开关，勿单独关闭）
   enable_activation_offload: true
   activation_offload_plan:

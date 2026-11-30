@@ -77,6 +77,8 @@ python -m pip install --upgrade --no-deps torch-npu==2.10.0.post6
 python -m pip install tiktoken==0.12.0 transformers==4.56.2
 ```
 
+注：推荐使用 CANN 9.2.0 或更高版本，则可以无需执行安装5、6小节的环境依赖
+
 ### 3. 安装配套版本的Triton-Ascend
 
 Kimi-K3 的 KDA（Kimi Delta Attention）等线性注意力融合算子基于 Triton 实现，在昇腾环境下需要安装配套版本的 Triton-Ascend，请参考《Triton-Ascend》中的"[通过pip安装Triton-Ascend](https://triton-ascend.readthedocs.io/zh-cn/latest/installation_guide.html#piptriton-ascend)"章节，获取配套版本的Triton-Ascend安装指令。

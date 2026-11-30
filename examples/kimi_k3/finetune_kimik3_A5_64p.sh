@@ -13,6 +13,7 @@ export MM_FORCE_EP_BALANCE=1
 
 # 注：此配置需要修改checkpoint文件中的config.json文件以调整模型大小
 # 仅需要调整参数 num_experts=28 即可，调整后模型参数约由2.8T -> 141B，用于64p性能测试
+export NUM_EXPERTS=28
 
 NPROC_PER_NODE=8
 MASTER_ADDR=localhost

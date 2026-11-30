@@ -107,7 +107,7 @@ model:
   trust_remote_code: true
   use_grouped_expert_matmul: true
   # KDA算子实现：ascendc (fla-npu融合算子) / triton (triton-ascend-kernels融合算子)/ eager (torch算子实现)
-  kda_implementation: triton
+  kda_implementation: ascendc
   # KDA短卷积算子实现：triton / ascendc
   causal_conv1d_implementation: ascendc
   # situ_glu融合算子实现: ascendc (ops-nn融合算子) / triton (triton-ascend-kernels融合算子) / eager (torch算子实现)
