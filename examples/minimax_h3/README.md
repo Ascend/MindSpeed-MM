@@ -392,11 +392,20 @@ LoRA 继续训练，以及 DCP 完整状态保存恢复。Student、Teacher、Cr
 | --- | --- | --- |
 | DMD2 新建 LoRA | `posttrain_dmd2.yaml` | [DMD2 训练与续训](../../docs/zh/features/training_mode/minimax_h3_dmd2.md) |
 | DMD2 已有 LoRA 续训 | `posttrain_dmd2_continue.yaml` | [DMD2 训练与续训](../../docs/zh/features/training_mode/minimax_h3_dmd2.md) |
+| PDMD 新建 LoRA | `posttrain_pdmd.yaml` | [PDMD 训练与续训](../../docs/zh/features/training_mode/minimax_h3_pdmd.md) |
+| PDMD 已有 LoRA 续训 | `posttrain_pdmd_continue.yaml` | [PDMD 训练与续训](../../docs/zh/features/training_mode/minimax_h3_pdmd.md) |
 
 在 YAML 中填写模型、缓存和输出目录后，从仓库根目录启动：
 
 ```bash
 CONFIG_PATH=examples/minimax_h3/posttrain_dmd2.yaml \
+bash examples/minimax_h3/posttrain_minimax_h3_dmd2.sh
+```
+
+PDMD 复用同一启动入口，仅替换配置：
+
+```bash
+CONFIG_PATH=examples/minimax_h3/posttrain_pdmd.yaml \
 bash examples/minimax_h3/posttrain_minimax_h3_dmd2.sh
 ```
 

@@ -30,18 +30,50 @@ def clean_from_velocity(noisy, velocity, sigma):
     return noisy - sigma * velocity
 
 
-def student_distribution_loss(generated, teacher_clean, critic_clean, epsilon=1e-06):
-    # One AV sample: the audio leading dimension is stereo channels, not batch.
+def project_student_direction(direction, residual):
+    """PDMD endpoint-residual projection, over one complete modality sample.
+
+    Projection coefficients and diagnostics are stop-gradient FP32 values.
+    Audio channels belong to the same sample, rather than separate batches.
+    """
     with torch.no_grad():
-        scale = (generated.detach().float() - teacher_clean.float()).abs().mean().clamp_min(epsilon)
-        direction = (critic_clean.float() - teacher_clean.float()) / scale
+        update = direction.detach().float().reshape(-1)
+        axis = residual.detach().float().reshape(-1)
+        energy = axis.square().sum()
+        coefficient = (update * axis).sum() / energy.clamp_min(1e-12)
+        filtered = update - coefficient * axis
+        original_norm = torch.linalg.vector_norm(update)
+        retained = torch.linalg.vector_norm(filtered) / original_norm.clamp_min(1e-12)
+        retained = torch.where(original_norm > 0, retained, torch.ones_like(retained))
+        return filtered.reshape(direction.shape), retained
+
+
+def student_distribution_loss(generated, teacher_clean, critic_clean, epsilon=1e-06, *, pdmd=False, details=False):
+    with torch.no_grad():
+        if pdmd:
+            # Normalize video per batch and audio per channel, then project over the whole modality.
+            axes = tuple(range(1, generated.ndim))
+            gap = (generated.float() - teacher_clean.float()).abs().mean(dim=axes, keepdim=True)
+            weight = (gap + epsilon).reciprocal()
+            direction = (critic_clean.float() - teacher_clean.float()) * weight
+            residual = critic_clean.float() - generated.detach().float()
+            direction, retained = project_student_direction(direction, residual)
+        else:
+            # DMD2 treats the stereo channels as one sample.
+            scale = (generated.detach().float() - teacher_clean.float()).abs().mean().clamp_min(epsilon)
+            direction = (critic_clean.float() - teacher_clean.float()) / scale
+            retained = None
+    # Form the target in FP32 so BF16 subtraction does not erase small updates.
     target = generated.detach().float() - direction
     loss = 0.5 * F.mse_loss(generated.float(), target)
-    return loss
+    return (loss, retained) if details else loss
 
 
-def critic_regression_loss(prediction, noisy, generated, noise, sigma, space):
+def critic_regression_loss(prediction, noisy, generated, noise, sigma, space, *, endpoint_weighted=False):
     target = generated.detach()
+    if endpoint_weighted and space == "velocity":
+        endpoint = clean_from_velocity(noisy.float(), prediction.float(), sigma)
+        return F.mse_loss(endpoint, target.float()) / float(sigma) ** 2
     if space == "x0":
         return F.mse_loss(clean_from_velocity(noisy.float(), prediction.float(), sigma), target.float())
     if space == "velocity":

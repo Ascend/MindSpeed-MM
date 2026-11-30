@@ -179,7 +179,8 @@ class DistillationTrainer(Trainer):
                 initialization = "imported_lora" if settings.import_lora else "fresh_lora"
                 print_rank(
                     logger.info,
-                    f"[DMD2] role={role} init={initialization} lr={settings.lr:g} clip_grad={settings.clip_grad:g}",
+                    f"[{'PDMD' if self.recipe.pdmd else 'DMD2'}] role={role} init={initialization} "
+                    f"lr={settings.lr:g} clip_grad={settings.clip_grad:g}",
                 )
         if plans:
             raise RuntimeError("Some role adapters were not loaded")
@@ -238,20 +239,25 @@ class DistillationTrainer(Trainer):
             self.model_features_applier.on_step_end()
             profiler.step()
             role = values["role"]
-            task_label = "DMD2"
+            task_label = "PDMD" if self.recipe.pdmd else "DMD2"
+            projection_log = (
+                f" keep_v={values['video_pdmd_keep']:.4f} keep_a={values['audio_pdmd_keep']:.4f}"
+                if "video_pdmd_keep" in values
+                else ""
+            )
             if args.training.log_interval > 0 and values["update"] % args.training.log_interval == 0:
                 print_rank(
                     logger.info,
-                    f"[{task_label}] update={values['update']}/{args.training.train_iters} role={role} objective={values['objective']} teacher_forwards={values['teacher_forwards']} role_update={values['role_update']} video_loss={values['video_loss']:.6g} audio_loss={values['audio_loss']:.6g} grad={values['grad_norm']:.6g} seconds={values['seconds']:.2f} consumed_samples={values['consumed_samples']}",
+                    f"[{task_label}] update={values['update']}/{args.training.train_iters} role={role} objective={values['objective']} teacher_forwards={values['teacher_forwards']} role_update={values['role_update']} video_loss={values['video_loss']:.6g} audio_loss={values['audio_loss']:.6g} grad={values['grad_norm']:.6g} seconds={values['seconds']:.2f} consumed_samples={values['consumed_samples']}{projection_log}",
                 )
+                metric_names = ("video_loss", "audio_loss", "grad_norm", "lr", "seconds", "teacher_forwards")
+                if "video_pdmd_keep" in values:
+                    metric_names += ("video_pdmd_keep", "audio_pdmd_keep")
                 metrics.record(
                     values["update"],
-                    {
-                        key: values[key]
-                        for key in ("video_loss", "audio_loss", "grad_norm", "lr", "seconds", "teacher_forwards")
-                    },
+                    {key: values[key] for key in metric_names},
                     kind="scalar",
-                    prefix=f"{'dmd2'}/{role}",
+                    prefix=f"{task_label.lower()}/{role}",
                 )
 
         engine = DistillationEngine(
@@ -303,7 +309,7 @@ class DistillationRunner:
                 memory_profiler.step()
                 print_rank(
                     logger.info,
-                    f"[{'DMD2'}] update={engine.update + 1} role={engine.config.role_at(engine.update)} status=start",
+                    f"[{'PDMD' if engine.config.pdmd else 'DMD2'}] update={engine.update + 1} role={engine.config.role_at(engine.update)} status=start",
                 )
                 engine.train_update()
                 if (

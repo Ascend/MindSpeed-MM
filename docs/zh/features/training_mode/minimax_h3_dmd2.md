@@ -1,4 +1,4 @@
-# MiniMax-H3 DMD2 LoRA 训练与续训
+# MiniMax-H3 DMD2 LoRA 训练与续训【实验室特性】
 
 MiniMax-H3 DMD2 在 MindSpeed-MM FSDP2 后端实现音视频分布匹配训练，支持新建 Student LoRA、导入已有 LoRA 续训，以及完整训练状态恢复。算法参考 [DMD2 论文](https://arxiv.org/abs/2405.14867)。
 

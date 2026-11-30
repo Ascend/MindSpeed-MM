@@ -74,6 +74,7 @@ class DMD2Pipeline:
     def loss(self, role, models, batch):
         if role not in ("student", "critic"):
             raise ValueError(f"Unknown role: {role}")
+        projection_metrics = {}
         generated_v, generated_a, depth = self.rollout(models.student, batch, track_grad=role == "student")
         position = float(torch.rand((), generator=self.matching_rng))
         position = self.config.matching_min + position * (self.config.matching_max - self.config.matching_min)
@@ -89,15 +90,29 @@ class DMD2Pipeline:
                     cv, ca = self.predict(models.critic, noisy_v, noisy_a, batch, position)
                 teacher_v, teacher_a = (clean_from_velocity(noisy_v, tv, sv), clean_from_velocity(noisy_a, ta, sa))
                 critic_v, critic_a = (clean_from_velocity(noisy_v, cv, sv), clean_from_velocity(noisy_a, ca, sa))
-            video_loss = student_distribution_loss(generated_v, teacher_v, critic_v, self.config.normalize_epsilon)
-            audio_loss = student_distribution_loss(generated_a, teacher_a, critic_a, self.config.normalize_epsilon)
+            if self.config.pdmd:
+                video_loss, video_keep = student_distribution_loss(
+                    generated_v, teacher_v, critic_v, self.config.normalize_epsilon, pdmd=True, details=True
+                )
+                audio_loss, audio_keep = student_distribution_loss(
+                    generated_a, teacher_a, critic_a, self.config.normalize_epsilon, pdmd=True, details=True
+                )
+                projection_metrics = {"video_pdmd_keep": video_keep, "audio_pdmd_keep": audio_keep}
+            else:
+                video_loss = student_distribution_loss(generated_v, teacher_v, critic_v, self.config.normalize_epsilon)
+                audio_loss = student_distribution_loss(generated_a, teacher_a, critic_a, self.config.normalize_epsilon)
         else:
             cv, ca = self.predict(models.critic, noisy_v, noisy_a, batch, position)
-            video_loss = critic_regression_loss(cv, noisy_v, generated_v, noise_v, sv, self.config.critic_loss_space)
-            audio_loss = critic_regression_loss(ca, noisy_a, generated_a, noise_a, sa, self.config.critic_loss_space)
+            video_loss = critic_regression_loss(
+                cv, noisy_v, generated_v, noise_v, sv, self.config.critic_loss_space, endpoint_weighted=self.config.pdmd
+            )
+            audio_loss = critic_regression_loss(
+                ca, noisy_a, generated_a, noise_a, sa, self.config.critic_loss_space, endpoint_weighted=self.config.pdmd
+            )
         return (
             video_loss + self.config.audio_loss_weight * audio_loss,
             {
+                **projection_metrics,
                 "video_loss": video_loss.detach(),
                 "audio_loss": audio_loss.detach(),
                 "rollout_depth": depth,

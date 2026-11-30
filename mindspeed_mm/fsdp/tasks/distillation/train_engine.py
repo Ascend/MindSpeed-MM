@@ -128,6 +128,8 @@ class DistillationEngine:
         self.synchronize()
         start = time.perf_counter()
         metrics = {"video_loss": 0.0, "audio_loss": 0.0}
+        if self.config.pdmd and role == "student":
+            metrics.update(video_pdmd_keep=0.0, audio_pdmd_keep=0.0)
         depths = []
         teacher_forwards = 0
         for micro in range(self.gradient_accumulation):
@@ -169,7 +171,7 @@ class DistillationEngine:
             seconds=time.perf_counter() - start,
             rollout_depths=depths,
             consumed_samples=self.consumed_samples,
-            objective="critic" if role == "critic" else "dmd2",
+            objective="critic" if role == "critic" else ("pdmd" if self.config.pdmd else "dmd2"),
             teacher_forwards=teacher_forwards,
         )
         if self.on_update is not None:

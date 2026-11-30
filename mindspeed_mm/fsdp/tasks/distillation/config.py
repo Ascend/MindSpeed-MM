@@ -65,8 +65,11 @@ class DMD2Config:
     matching_seed: int = 5678
     teacher_path: str | None = None
     resume_from: str | None = None
+    pdmd: bool = False
 
     def __post_init__(self):
+        if not isinstance(self.pdmd, bool):
+            raise ValueError("pdmd must be a YAML boolean")
         for name in ("student", "critic"):
             if isinstance(getattr(self, name), dict):
                 setattr(self, name, RoleConfig(**getattr(self, name)))
@@ -111,4 +114,6 @@ class DMD2Config:
     def signature(self):
         fields = asdict(self)
         fields.pop("resume_from")
+        if not self.pdmd:
+            fields.pop("pdmd")
         return hashlib.sha256(json.dumps(fields, sort_keys=True, allow_nan=False).encode()).hexdigest()

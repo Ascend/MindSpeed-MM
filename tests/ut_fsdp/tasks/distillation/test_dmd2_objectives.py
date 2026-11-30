@@ -86,3 +86,25 @@ def test_student_distribution_loss_matches_fp32_reference():
     torch.testing.assert_close(generated.grad, expected_gradient)
     assert teacher.grad is None
     assert critic.grad is None
+
+
+def test_pdmd_removes_parallel_direction_and_preserves_bf16_gradient():
+    generated = torch.ones((1, 2), dtype=torch.bfloat16, requires_grad=True)
+    teacher = torch.tensor([[0.0, 1.0 - 2**-11]], requires_grad=True)
+    critic = torch.tensor([[1.25, 1.0]], requires_grad=True)
+    epsilon = 1e-6
+
+    loss, retained = objectives.student_distribution_loss(
+        generated, teacher, critic, epsilon, pdmd=True, details=True
+    )
+    loss.backward()
+
+    # The residual is along the first coordinate, so only the second survives.
+    scale = (1.0 + 2**-11) / 2.0 + epsilon
+    expected_direction = torch.tensor([[0.0, 2**-11 / scale]])
+    assert torch.equal((generated.detach().float() - expected_direction).bfloat16(), generated)
+    torch.testing.assert_close(loss.detach(), 0.5 * expected_direction.square().mean(), rtol=1e-3, atol=0)
+    torch.testing.assert_close(generated.grad, (expected_direction / 2).bfloat16(), rtol=0, atol=0)
+    assert 0 < retained < 1
+    assert teacher.grad is None
+    assert critic.grad is None
