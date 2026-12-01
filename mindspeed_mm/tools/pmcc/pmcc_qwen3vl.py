@@ -34,6 +34,53 @@ TOKEN_WHITE_LIST = [151643, 151644, 151645, 151646, 151647, 151648, 151649, 1516
                     151665, 151666, 151667, 151668, 198, 2610, 525, 264, 10950, 17847, 13, 872, 77091, 8948]
 
 
+_IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+
+
+def _resolve_within(base, image):
+    """Validate an ``image`` field from an external annotation before it is
+    joined with a directory.
+
+    Annotation files are third-party data, so only a plain relative path with
+    a supported image extension is accepted. The resolved path must stay
+    inside the realpath-normalized base directory, which also blocks escapes
+    through symlinked subdirectories.
+    """
+    if not isinstance(image, str) or not image or "\x00" in image:
+        raise ValueError(f"invalid image field: {image!r}")
+    if os.path.isabs(image) or "\\" in image:
+        raise ValueError(f"absolute path or backslash rejected: {image!r}")
+    parts = image.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError(f"dot segment rejected: {image!r}")
+    if os.path.splitext(parts[-1])[1].lower() not in _IMAGE_EXT:
+        raise ValueError(f"unsupported image extension: {image!r}")
+    base_real = os.path.realpath(base)
+    target = os.path.realpath(os.path.join(base_real, *parts))
+    if os.path.commonpath([base_real, target]) != base_real:
+        raise ValueError(f"path escapes base directory: {image!r}")
+    return target
+
+
+def _write_new_file(path, data):
+    """Create an output file without overwriting or following symlinks.
+
+    Uses the same O_EXCL pattern as the output JSON below, and restricts the
+    created file to the owner (0600).
+    """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+    except BaseException:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        raise
+
+
 class Qwen3VLPMCC:
     def __init__(self, hf_model_path, obf_seed, model_type_enum=ModelType.QWEN3_VL):
         """
@@ -89,23 +136,46 @@ class Qwen3VLPMCC:
         with open(src_json_path, "r") as f:
             info_json = json.loads(f.read())
 
+        rejected = 0
         for index, item in enumerate(info_json):
             if index > data_limit:
                 break
             if not item.get("image"):
                 continue
 
-            img_path = os.path.join(src_img_dir, item["image"])
-            obf_img_path = os.path.join(obf_img_dir, item["image"])
+            try:
+                img_path = _resolve_within(src_img_dir, item["image"])
+                obf_img_path = _resolve_within(obf_img_dir, item["image"])
+            except ValueError as e:
+                rejected += 1
+                print(f"[WARNING] rejected image at index {index}: {item['image']!r}: {e}")
+                continue
 
-            if not os.path.exists(img_path):
-                print(f"{img_path} is not exists")
+            if os.path.abspath(img_path) == os.path.abspath(obf_img_path):
+                rejected += 1
+                print(f"[WARNING] rejected image at index {index}: "
+                      f"{item['image']!r}: source and output path collapse")
+                continue
+
+            if not os.path.isfile(img_path):
+                rejected += 1
+                print(f"[WARNING] rejected image at index {index}: "
+                      f"{item['image']!r}: source file is missing or not a regular file")
                 continue
 
             print(f"Processing image: {img_path}, index: {index}")
-            self._obf_image(img_path, obf_img_path, image_obj)
+            try:
+                # _resolve_within keeps obf_img_path inside obf_img_dir,
+                # so creating its parent cannot escape the output root.
+                os.makedirs(os.path.dirname(obf_img_path), exist_ok=True)
+                self._obf_image(img_path, obf_img_path, image_obj)
+            except (ValueError, OSError) as e:
+                rejected += 1
+                print(f"[WARNING] rejected image write at index {index}: {item['image']!r}: {e}")
+                continue
 
-            new_item = {"images": [obf_img_path], "messages": []}
+            new_item = {"images": [os.path.relpath(obf_img_path, os.path.realpath(obf_img_dir))],
+                        "messages": []}
             tmp_item = []
             for turn in item["conversations"]:
                 if turn["from"] == "human":
@@ -128,17 +198,15 @@ class Qwen3VLPMCC:
         with os.fdopen(os.open(obf_json_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, stat.S_IWUSR | stat.S_IRUSR), "w") as f:
             f.write(output_json)
         print(f"finish converting dataset into {obf_json_path}")
+        if rejected:
+            raise RuntimeError(f"{rejected} invalid image entries rejected, see WARNING logs above")
 
     def _obf_image(self, src_img_path, dst_img_path, image_obj):
-        try:
-            with open(src_img_path, 'rb') as f:
-                data = bytearray(f.read())
-            obf_data = image_obj.image_bytearray_obf(data)
-            with open(dst_img_path, 'wb') as f:
-                f.write(obf_data)
-            print(f"Image obfuscation successful: {dst_img_path}")
-        except Exception as e:
-            print(f"Image obfuscation failed {dst_img_path}: {e}")
+        with open(src_img_path, 'rb') as f:
+            data = bytearray(f.read())
+        obf_data = image_obj.image_bytearray_obf(data)
+        _write_new_file(dst_img_path, obf_data)
+        print(f"Image obfuscation successful: {dst_img_path}")
 
 
 
