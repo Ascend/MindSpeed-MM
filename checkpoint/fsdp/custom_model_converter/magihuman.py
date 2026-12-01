@@ -14,7 +14,7 @@ from torch.distributed.checkpoint import FileSystemReader
 from checkpoint.common.converter import DcpConverter
 from checkpoint.common.dcp_utils import extract_metadata, load_metadata, partial_load_dcp_state_dict
 from checkpoint.common.hf_to_dcp import hf_to_dcp_sharded
-from checkpoint.common.merge_dcp_to_hf import find_safetensors_index
+from checkpoint.common.merge_dcp_to_hf import find_safetensors_index, _safe_shard_name
 from checkpoint.common.permissions import set_directory_permissions
 from mindspeed_mm.fsdp.models.magihuman.magihuman_fsdp2.weight_layout import (
     EXPECTED_GATED_UP_GATE_WEIGHTS,
@@ -93,7 +93,7 @@ class MagiHumanConverter(DcpConverter):
 
         file_to_hf_keys: dict[str, list[str]] = {}
         for hf_key, filename in weight_map.items():
-            file_to_hf_keys.setdefault(filename, []).append(hf_key)
+            file_to_hf_keys.setdefault(_safe_shard_name(filename, hf_key), []).append(hf_key)
 
         storage_reader = FileSystemReader(str(load_path))
         metadata = load_metadata(storage_reader)

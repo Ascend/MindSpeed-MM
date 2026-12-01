@@ -31,6 +31,7 @@ from mindspeed_mm.fsdp import envs
 from mindspeed_mm.fsdp.checkpoint.broadcast_utils import rank0_load_and_broadcast_hf_weights
 from mindspeed_mm.fsdp.checkpoint.checkpointer import CheckpointerBase
 from mindspeed_mm.fsdp.checkpoint.convert import WEIGHT_TRANSFORM_PIPELINES
+from mindspeed_mm.fsdp.checkpoint.shard_name import _safe_shard_name
 from mindspeed_mm.fsdp.checkpoint.utils import get_checkpoint_name
 from mindspeed_mm.fsdp.checkpoint.hf_utils import (
     load_hf_weights,
@@ -137,7 +138,7 @@ class HuggingFaceCheckpointer(CheckpointerBase):
         shard_files = OrderedDict()
         if fqn_to_filename_mapping:
             for name in save_state.keys():
-                fname = fqn_to_filename_mapping[name]
+                fname = _safe_shard_name(fqn_to_filename_mapping[name], name)
                 weight_map[name] = fname
                 shard_files.setdefault(fname, []).append(name)
         else:

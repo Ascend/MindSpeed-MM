@@ -31,6 +31,32 @@ def load_dcp_state_dict(dcp_checkpoint_dir: DirectoryPath) -> STATE_DICT_TYPE:
     return sd['model'] if 'model' in sd else sd
 
 
+_SHARD_SUFFIX = ".safetensors"
+_SHARD_NAME_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+)
+
+
+def _safe_shard_name(name, key=""):
+    """Validate a shard filename coming from an HF ``weight_map``.
+
+    ``weight_map`` values are read from model assets that may be untrusted.
+    Only a plain ``*.safetensors`` basename is allowed before the value is
+    joined with a checkpoint directory, so a crafted index cannot escape the
+    output directory or overwrite arbitrary files.
+    """
+    if not isinstance(name, str) or not name or "\x00" in name:
+        raise ValueError(f"invalid shard name for {key!r}: {name!r}")
+    if "/" in name or "\\" in name or ".." in name or name.startswith("."):
+        raise ValueError(f"shard name must be a plain filename for {key!r}: {name!r}")
+    if len(name) > 200 or not name.endswith(_SHARD_SUFFIX):
+        raise ValueError(f"invalid shard name for {key!r}: {name!r}")
+    stem = name[: -len(_SHARD_SUFFIX)]
+    if not stem or not all(char in _SHARD_NAME_CHARS for char in stem):
+        raise ValueError(f"invalid shard name for {key!r}: {name!r}")
+    return name
+
+
 def find_safetensors_index(directory: Path) -> Optional[FilePath]:
     """Find the .safetensors.index.json file in the given directory."""
     if not directory.is_dir():
@@ -113,7 +139,7 @@ def update_safetensors_files(
     file_to_new_weights: Dict[str, Dict] = {}
     for key, tensor in state_dict.items():
         if key in weight_map:
-            target_file = weight_map[key]
+            target_file = _safe_shard_name(weight_map[key], key)
             file_to_new_weights.setdefault(target_file, {})[key] = tensor
 
     for target_file, new_weights in file_to_new_weights.items():
@@ -149,6 +175,7 @@ def _process_single_dcp_shard(
     """
     load_dir = Path(load_dir)
     save_dir = Path(save_dir)
+    safetensor_file = _safe_shard_name(safetensor_file)
 
     # Each worker creates its own storage_reader to avoid thread-safety issues.
     storage_reader = FileSystemReader(str(load_dir))

@@ -36,6 +36,7 @@ from mindspeed_mm.fsdp.checkpoint.dcp_utils import (
     save_metadata,
 )
 from mindspeed_mm.fsdp.checkpoint.hf_utils import find_safetensors_index
+from mindspeed_mm.fsdp.checkpoint.shard_name import _safe_shard_name
 from mindspeed_mm.fsdp.utils.constants import DCP_CHECKPOINT_VERSION, DIR_MODE, FILE_MODE, LATEST_TXT
 
 
@@ -200,7 +201,7 @@ def load_origin_mtp_weights(origin_hf_dir: str | Path):
 
     mtp_state_dict = {}
     for sf_file in mtp_files:
-        file_path = origin_dir / sf_file
+        file_path = origin_dir / _safe_shard_name(sf_file)
         if not file_path.exists():
             continue
         file_state_dict = load_file(file_path)
@@ -224,7 +225,7 @@ def update_safetensors_files(
         file_to_new_weights = {}
         for key, tensor in state_dict.items():
             if key in weight_map:
-                file_to_new_weights.setdefault(weight_map[key], {})[key] = tensor
+                file_to_new_weights.setdefault(_safe_shard_name(weight_map[key], key), {})[key] = tensor
     else:
         file_to_new_weights = {get_single_safetensors_filename(save_dir): state_dict}
 
@@ -263,6 +264,7 @@ def _process_single_dcp_shard(
     """
     load_dir = Path(load_dir)
     save_dir = Path(save_dir)
+    safetensor_file = _safe_shard_name(safetensor_file)
 
     # Each worker creates its own storage_reader to avoid thread-safety issues.
     storage_reader = FileSystemReader(str(load_dir))
