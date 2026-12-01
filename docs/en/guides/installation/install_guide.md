@@ -197,8 +197,9 @@ You can install MindSpeed MM in either of the following ways:
         | -y, --yes | Confirms reinstallation of all software. | No | - |
         | -n, --no | Automatically skips installation of third-party dependencies. | No | - |
         | -mt, --megatron | Installs Megatron-LM. | No | Megatron-LM 0.12.0 is installed by default. |
-        | -ic, --install-cann | Installs CANN. | No | CANN 9.1.0 is installed by default. |
         | -h, --help | Displays installation help. | No | - |
+
+      > CANN is not installed by this script. Obtain the installer from the official Ascend channels and verify its signature before running it.
 
   3. If PyTorch or TorchNPU is already installed, perform the following steps; if not, skip this step.
 

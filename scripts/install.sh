@@ -12,20 +12,20 @@ Options:
     -y, --yes               Auto confirm all reinstallations
     -n, --no                Auto skip all reinstallations
     -mt, --megatron         Install Megatron-LM
-    -ic, --install-cann     Install CANN (Compute Architecture for Neural Networks)
     -h, --help              Display this help message and exit
+
+Note:
+    CANN is not installed by this script. Install it from the official Ascend
+    channels and verify the installer signature before running it.
 
 Examples:
     # Install with latest MindSpeed (no commit ID)
-    bash $0 --torchversion 2.10.0 --install-cann
+    bash $0 --torchversion 2.10.0
 
     # Install with specific MindSpeed branch
-    bash $0 --torchversion 2.10.0 --msbranch master --install-cann
+    bash $0 --torchversion 2.10.0 --msbranch master
 
     # Install with specific commit ID
-    bash $0 --torchversion 2.10.0 --msid 93c45456c7044bacddebc5072316c01006c938f9 --install-cann
-
-    # Install without CANN
     bash $0 --torchversion 2.10.0 --msid 93c45456c7044bacddebc5072316c01006c938f9
 
     # Auto confirm all reinstallations
@@ -45,7 +45,6 @@ MINDSPEED_COMMIT_ID=""
 MINDSPEED_BRANCH=""
 AUTO_CONFIRM=""  # Auto confirm mode: "", "yes", "no"
 INSTALL_MEGATRON=false  # Whether to install Megatron-LM
-INSTALL_CANN=false  # Whether to install CANN
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -56,7 +55,6 @@ while [[ $# -gt 0 ]]; do
         -y|--yes) AUTO_CONFIRM="yes"; shift ;;
         -n|--no) AUTO_CONFIRM="no"; shift ;;
         -mt|--megatron) INSTALL_MEGATRON=true; shift ;;
-        -ic|--install-cann) INSTALL_CANN=true; shift ;;
         -h|--help) show_help; exit 0 ;;
         *) echo "Unknown parameter: $1"; show_help; exit 1 ;;
     esac
@@ -82,7 +80,6 @@ else
 fi
 echo "Auto Confirm Mode: ${AUTO_CONFIRM:-"interactive"}"
 echo "Install Megatron-LM: $INSTALL_MEGATRON"
-echo "Install CANN: $INSTALL_CANN"
 echo "========================================"
 echo ""
 
@@ -218,56 +215,6 @@ get_target_torch_version() {
 TARGET_TORCH_VERSION=$(get_target_torch_version)
 echo "Final target Torch version: $TARGET_TORCH_VERSION"
 echo ""
-
-CANN_INSTALL_SCRIPT="scripts/install_cann.sh"
-
-# Only execute CANN installation when --install-cann parameter is specified
-if [ "$INSTALL_CANN" = true ]; then
-    # Check if install_cann.sh exists
-    if [ ! -f "$CANN_INSTALL_SCRIPT" ]; then
-        echo "Error: $CANN_INSTALL_SCRIPT not found in current directory"
-        echo "Please ensure install_cann.sh exists in $(pwd)"
-        exit 1
-    fi
-
-    # Check if install_cann.sh has execute permission
-    if [ ! -x "$CANN_INSTALL_SCRIPT" ]; then
-        echo "Setting execute permission for install_cann.sh..."
-        chmod +x "$CANN_INSTALL_SCRIPT"
-    fi
-
-    # Call install_cann.sh and pass ARCH parameter
-    echo "Calling install_cann.sh with architecture: $ARCH"
-    # Execute CANN installation script
-    "$CANN_INSTALL_SCRIPT" "$ARCH"
-    cann_exit_code=$?
-    if [ $cann_exit_code -ne 0 ]; then
-        echo "Error: CANN installation failed with exit code: $cann_exit_code"
-        echo "Aborting installation due to CANN installation failure."
-        exit 1
-    fi
-
-    # Validate CANN installation
-    echo "Validating CANN installation..."
-
-    # Change the ascend-toolkit path to the actual installation path.
-    if [ -f "/usr/local/Ascend/ascend-toolkit/set_env.sh" ]; then
-        source /usr/local/Ascend/ascend-toolkit/set_env.sh
-        # Verify if acl module can be imported
-        if python3 -c "import acl; print(acl.get_soc_name())" 2>/dev/null | grep -qi ascend; then
-            echo "CANN installation successful"
-        else
-            echo "Error: CANN validation failed - unable to import acl module"
-            exit 1
-        fi
-    else
-        echo "Error: CANN installation failed - ascend-toolkit not found"
-        exit 1
-    fi
-else
-    echo "Skipping CANN Installation ..."
-    echo "  (Use --install-cann flag to install CANN)"
-fi
 
 # Function to check if package is installed
 is_package_installed() {

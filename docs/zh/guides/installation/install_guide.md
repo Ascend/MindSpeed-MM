@@ -197,8 +197,9 @@ chmod +x Ascend-hdk-<chip_type>-npu-firmware_<version>.run
         |-y, --yes|确认所有软件重新安装|否|-|
         |-n, --no|自动跳过第三方依赖库安装|否|-|
         |-mt, --megatron|安装Megatron-LM|否|默认安装版本Megatron-LM 0.12.1|
-        |-ic, --install-cann |安装CANN|否|默认安装版本CANN 9.2.0|
         |-h, --help|显示安装帮助|否|-|
+
+      > CANN 不在本脚本安装范围内，请从昇腾官方渠道获取安装包，并在运行前校验安装包签名。
 
   3. 如已安装了PyTorch或TorchNPU，请按以下步骤操作；未安装可跳过本步骤：
 
