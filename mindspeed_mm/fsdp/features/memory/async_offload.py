@@ -304,6 +304,7 @@ class async_save_on_cpu(saved_tensors_hooks):
 
 def get_offload_modules(modules, plan):
     matched_submodules = []
+    matched_names = set()
     offload_layers = 0
     for plan_name in plan:
         if '{*}' in plan_name:
@@ -317,16 +318,20 @@ def get_offload_modules(modules, plan):
                 depth = len(parent_module)
                 for layer_idx, module in enumerate(parent_module):
                     full_module_name = f"{prefix}.{layer_idx}"
+                    if full_module_name in matched_names:
+                        continue
                     matched_submodules.append([full_module_name, module, offload_layers, depth])
+                    matched_names.add(full_module_name)
                     offload_layers += 1
             except AttributeError as e:
-                print_rank(f"Skip plan {plan_name}: Attribute error - {e}")
+                print_rank(logger.warning, f"Skip plan {plan_name}: Attribute error - {e}")
         else:
             depth = 1
             for name, module in modules.named_modules():
                 if module_name_match(plan_name, name):
-                    if not any(item[0] == name for item in matched_submodules):
+                    if name not in matched_names:
                         matched_submodules.append([name, module, offload_layers, depth])
+                        matched_names.add(name)
                         offload_layers += 1
 
     # finally, update depth
