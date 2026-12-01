@@ -346,8 +346,9 @@ T2VA / Ref2VA LoRA 分别改用 `finetune_minimax_h3_t2va.sh` /
 - 三种任务的缓存不可混用，不同 shape 的缓存也应使用不同目录；
 - `model.model_name_or_path` 与 `training.load` 应指向同一份初始 transformer 权重；
 - `ulysses_parallel_size > 1` 时需要使用 `flash_attention_2`；
-- Ref2VA 缓存含有 PIL 对象，训练加载使用 `torch.load(weights_only=False)`；只能加载由可信
-  DiffSynth-Studio 流程在本地生成的 `.pth` 缓存；
+- 训练加载统一使用 `torch.load(weights_only=True)`，缓存只允许包含张量与 Python 原生标量/容器；
+  含 PIL 对象或其他自定义类的旧 Ref2VA 缓存需由可信 DiffSynth-Studio 流程重新生成，加载器
+  不会回退到不受限反序列化；仍应仅使用来源可信、且缓存目录仅训练账号可写的产物；
 - 不要移除或将 AdaLN 调制函数中的 `.float()` 移到 `index_select` 之后；这会改变 BF16
   反向重复索引的累加精度，导致 GPU/NPU 训练轨迹分叉；
 - 示例配置的 `loss_replay_seed`、`shuffle=false` 和 `clip_grad=0` 用于确定性验证，正式

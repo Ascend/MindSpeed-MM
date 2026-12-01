@@ -14,6 +14,7 @@
 
 """DiffSynth MiniMax-H3 precomputed-cache dataset."""
 
+import pickle
 from pathlib import Path
 
 import torch
@@ -123,13 +124,30 @@ class MiniMaxH3PrecomputedDataset(Dataset):
     def __len__(self):
         return len(self.cache_files) * self.dataset_repeat
 
+    @staticmethod
+    def _safe_torch_load(path):
+        """Load a precomputed ``.pth`` with ``weights_only=True``.
+
+        The cache must hold only tensors and Python native scalars/containers.
+        There is deliberately no fallback to the unrestricted loader: a file
+        that needs one is either corrupt or untrusted, and both cases must
+        fail loudly rather than deserialize arbitrary objects.
+        """
+        try:
+            return torch.load(path, map_location="cpu", weights_only=True)
+        except pickle.UnpicklingError as e:
+            raise RuntimeError(
+                f"Failed to load {path} with weights_only=True. MiniMax-H3 "
+                f"precomputed caches must hold only tensors and Python native "
+                f"scalars/containers (no PIL objects, numpy arrays or custom "
+                f"classes). Regenerate the cache with a trusted DiffSynth "
+                f"sft:data_process run; no fallback to an unrestricted "
+                f"loader is provided."
+            ) from e
+
     def __getitem__(self, index):
-        shared, positive, _ = torch.load(
-            self.cache_files[index % len(self.cache_files)],
-            map_location="cpu",
-            # DiffSynth Ref2VA caches include PIL reference objects alongside
-            # the encoded tensors consumed below.
-            weights_only=False,
+        shared, positive, _ = self._safe_torch_load(
+            self.cache_files[index % len(self.cache_files)]
         )
         packed = positive["packed"]
         output = {
