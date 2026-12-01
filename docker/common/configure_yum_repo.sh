@@ -30,31 +30,31 @@ mv /etc/yum.repos.d/*.repo /etc/yum.repos.d/backup/ 2>/dev/null || true
 cat > /etc/yum.repos.d/openEuler.repo <<EOF
 [openEuler-everything]
 name=openEuler-${VERSION_ID} everything
-baseurl=https://repo.huaweicloud.com/openeuler/${REPO_DIR}/everything/\$basearch/
+baseurl=https://dl-cdn.openeuler.openatom.cn/${REPO_DIR}/everything/\$basearch/
 enabled=1
 gpgcheck=1
-gpgkey=https://repo.huaweicloud.com/openeuler/${REPO_DIR}/everything/\$basearch/RPM-GPG-KEY-openEuler
+gpgkey=https://dl-cdn.openeuler.openatom.cn/${REPO_DIR}/everything/\$basearch/RPM-GPG-KEY-openEuler
 
 [openEuler-update]
 name=openEuler-${VERSION_ID} update
-baseurl=https://repo.huaweicloud.com/openeuler/${REPO_DIR}/update/\$basearch/
+baseurl=https://dl-cdn.openeuler.openatom.cn/${REPO_DIR}/update/\$basearch/
 enabled=1
 gpgcheck=1
-gpgkey=https://repo.huaweicloud.com/openeuler/${REPO_DIR}/update/\$basearch/RPM-GPG-KEY-openEuler
+gpgkey=https://dl-cdn.openeuler.openatom.cn/${REPO_DIR}/update/\$basearch/RPM-GPG-KEY-openEuler
 
 [openEuler-debuginfo]
 name=openEuler-${VERSION_ID} debuginfo
-baseurl=https://repo.huaweicloud.com/openeuler/${REPO_DIR}/debuginfo/\$basearch/
+baseurl=https://dl-cdn.openeuler.openatom.cn/${REPO_DIR}/debuginfo/\$basearch/
 enabled=0
 gpgcheck=1
-gpgkey=https://repo.huaweicloud.com/openeuler/${REPO_DIR}/debuginfo/\$basearch/RPM-GPG-KEY-openEuler
+gpgkey=https://dl-cdn.openeuler.openatom.cn/${REPO_DIR}/debuginfo/\$basearch/RPM-GPG-KEY-openEuler
 
 [openEuler-EPOL]
 name=openEuler-${VERSION_ID} EPOL
-baseurl=https://repo.huaweicloud.com/openeuler/${REPO_DIR}/EPOL/main/\$basearch/
+baseurl=https://dl-cdn.openeuler.openatom.cn/${REPO_DIR}/EPOL/main/\$basearch/
 enabled=1
 gpgcheck=1
-gpgkey=https://repo.huaweicloud.com/openeuler/${REPO_DIR}/EPOL/main/\$basearch/RPM-GPG-KEY-openEuler
+gpgkey=https://dl-cdn.openeuler.openatom.cn/${REPO_DIR}/EPOL/main/\$basearch/RPM-GPG-KEY-openEuler
 EOF
 
 echo "Repo file generated: /etc/yum.repos.d/openEuler.repo"
