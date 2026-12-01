@@ -922,7 +922,7 @@ class RoPE3D(torch.nn.Module):
             * tokens after applying RoPE3D (ntokens x batch_size x nheads x dim)
         """
         if dim % 16 != 0:
-            raise Error(f"number of dimensions should be a multiple of 16")
+            raise ValueError(f"number of dimensions should be a multiple of 16")
 
         D_t = dim // 16 * 4
         D = dim // 16 * 6
