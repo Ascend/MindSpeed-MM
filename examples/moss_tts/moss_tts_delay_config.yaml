@@ -34,7 +34,7 @@ data:
 # 模型配置
 model:
   model_id: moss_tts_delay
-  model_name_or_path: &HF_MODEL_LOAD_PATH /MOSS-TTS # 替换为hf权重
+  model_name_or_path: *HF_MODEL_LOAD_PATH # 替换为hf权重
   trust_remote_code: true
   loss_cfg:
     loss_type: dict
