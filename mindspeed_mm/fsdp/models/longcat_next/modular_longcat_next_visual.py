@@ -894,7 +894,7 @@ class VisionEncoder(nn.Module):
             if output_hidden_states:
                 encoder_states = encoder_states + (hidden_states,)
             if self.gradient_checkpointing and self.training:
-                def custom_forward(hs, attn, causal, pos2d, seqlens):
+                def custom_forward(hs, attn, causal, pos2d, seqlens, layer=layer):
                     return layer(
                         hs,
                         attention_mask=attn,
