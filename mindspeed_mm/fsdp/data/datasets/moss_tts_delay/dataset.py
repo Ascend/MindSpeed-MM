@@ -170,7 +170,7 @@ class MossTTSSFTDataset(Dataset):
             rank=rank
         )
         if not records:
-            raise ValueError(f"No records found in {args.train_jsonl}.")
+            raise ValueError(f"No records found in {data_args.dataset_dir}.")
 
         need_audio_tokenizer = processor_needs_audio_tokenizer(records)
 
