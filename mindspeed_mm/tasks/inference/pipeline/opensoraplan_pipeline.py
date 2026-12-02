@@ -177,7 +177,8 @@ class OpenSoraPlanPipeline(MMPipeline, InputsCheckMixin, MMEncoderMixin):
                 width,
                 video_transform,
                 prompt_embeds.dtype,
-                device
+                device,
+                do_classifier_free_guidance
             )
 
             i2v_kwargs = {MASKED_VIDEO: masked_pixel_values, INPUT_MASK: mask}
@@ -300,7 +301,8 @@ class OpenSoraPlanPipeline(MMPipeline, InputsCheckMixin, MMEncoderMixin):
             width,
             video_transform,
             weight_dtype,
-            device
+            device,
+            do_classifier_free_guidance
     ):
         if device is None:
             device = getattr(self, '_execution_device', None) or getattr(self, 'device', None) or torch.device('cuda')
