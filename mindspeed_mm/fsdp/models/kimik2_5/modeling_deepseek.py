@@ -1242,7 +1242,7 @@ class DeepseekV3FlashAttention2(DeepseekV3Attention):
                     max_seqlen_k=max_seqlen_in_batch_k,
                     dropout_p=dropout,
                     softmax_scale=softmax_scale,
-                    causal=causal,
+                    causal=_causal,
                 )
 
             attn_output = pad_input(attn_output_unpad, indices_q, batch_size, query_length)
@@ -1270,7 +1270,7 @@ class DeepseekV3FlashAttention2(DeepseekV3Attention):
                     value_states,
                     dropout,
                     softmax_scale=softmax_scale,
-                    causal=causal,
+                    causal=_causal,
                 )
 
         return attn_output
