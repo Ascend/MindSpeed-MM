@@ -120,7 +120,6 @@ class SkipRecomputeFlashAttention(torch.autograd.Function):
         ctx.layout = layout
         ctx.pse = pse
         ctx.padding_mask = padding_mask
-        ctx.atten_mask = atten_mask
         ctx.actual_seq_qlen = actual_seq_qlen
         ctx.actual_seq_kvlen = actual_seq_kvlen
         ctx.scale = scale
@@ -128,20 +127,20 @@ class SkipRecomputeFlashAttention(torch.autograd.Function):
         ctx.inner_precise = inner_precise
         ctx.sparse_mode = sparse_mode
 
-        ctx.save_for_backward(q, k, v, attn_output, softmax_max, softmax_sum)
+        # Let checkpoint saved-tensor hooks manage the attention mask's lifetime.
+        ctx.save_for_backward(q, k, v, attn_output, softmax_max, softmax_sum, atten_mask)
 
         return attn_output
 
 
     @staticmethod
     def backward(ctx, grad_output):
-        q, k, v, attn_output, softmax_max, softmax_sum = ctx.saved_tensors
+        q, k, v, attn_output, softmax_max, softmax_sum, atten_mask = ctx.saved_tensors
 
         head_num = ctx.head_num
         layout = ctx.layout
         pse = ctx.pse
         padding_mask = ctx.padding_mask
-        atten_mask = ctx.atten_mask
         actual_seq_qlen = ctx.actual_seq_qlen
         actual_seq_kvlen = ctx.actual_seq_kvlen
         scale = ctx.scale
