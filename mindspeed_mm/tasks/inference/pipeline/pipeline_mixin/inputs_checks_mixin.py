@@ -103,7 +103,7 @@ class InputsCheckMixin:
         ):
             raise ValueError(
                 "`image` has to be of type `torch.Tensor` or `PIL.Image.Image` or `List[PIL.Image.Image]` but is"
-                f" {type(image)}"
+                f" {type(image_prompt)}"
             )
 
     def video_prompt_checks(self, video_prompt, kwargs):
