@@ -9,14 +9,14 @@ import triton.language as tl
 
 
 @triton.jit
-def _clamp_dx(X, DY, LO, HI, DX, ROWS: tl.constexpr, WIDTH: tl.constexpr,
+def _clamp_dx(X, DY, LO, HI, DX, ROWS, WIDTH: tl.constexpr,
               BLOCK: tl.constexpr, FLAT: tl.constexpr):
     lane = tl.arange(0, BLOCK)
     if FLAT:
         col = lane % WIDTH
         lower = tl.load(LO + col).to(tl.float32)
         upper = tl.load(HI + col).to(tl.float32)
-        count = ROWS * WIDTH // BLOCK
+        count = ROWS // (BLOCK // WIDTH)
     else:
         lower = tl.load(LO + lane, lane < WIDTH, other=0).to(tl.float32)
         upper = tl.load(HI + lane, lane < WIDTH, other=0).to(tl.float32)
