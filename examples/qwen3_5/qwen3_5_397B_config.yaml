@@ -77,6 +77,7 @@ data:
     pin_memory: true
     shuffle: true
     dataloader_mode: sampler
+    infinite_sampler: true
     drop_last: true
     sampler_type: BaseRandomBatchSampler
     num_workers: 8
@@ -99,7 +100,7 @@ model:
   causal_conv1d_implementation: ascendc
   use_grouped_expert_matmul: true
   # skip_recompute
-  skip_gdn_recompute: true
+  skip_gdn_recompute: false
   skip_flash_attn_recompute: true
 
 # 优化特性配置
