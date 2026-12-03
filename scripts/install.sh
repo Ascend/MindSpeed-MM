@@ -556,9 +556,11 @@ elif [ -n "$MINDSPEED_COMMIT_ID" ]; then
     git checkout "$MINDSPEED_COMMIT_ID"
 fi
 
-# Install MindSpeed with retry mechanism
-if ! install_with_retry "mindspeed" "pip3 install -e ."; then
-    echo "[ERROR] Installation failed! Reason: MindSpeed installation failed after multiple attempts."
+cd ..
+
+# Install MindSpeed and MindSpeed MM retry mechanism
+if ! install_with_retry "mindspeed" "pip3 install -e ./MindSpeed -e ."; then
+    echo "[ERROR] Installation failed! Reason: MindSpeed and MindSpeed MM installation failed after multiple attempts."
     exit 1
 fi
 
@@ -570,18 +572,9 @@ else
     echo "[INFO] MindSpeed latest version successfully installed!"
 fi
 
-cd ..
-
 # Create directories
 echo "[INFO] Creating necessary directories..."
 mkdir -p logs data ckpt
-
-# Install mindspeed-mm dependency library with retry mechanism
-echo "[INFO] Installing mindspeed-mm dependency library..."
-if ! install_with_retry "mindspeed-mm" "pip3 install -e ."; then
-    echo "[ERROR] Installation failed! Reason: mindspeed-mm installation failed after multiple attempts."
-    exit 1
-fi
 
 packages=("mindspeed-mm" "mindspeed")
 all_found=true
