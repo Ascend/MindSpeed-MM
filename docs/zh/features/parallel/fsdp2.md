@@ -41,6 +41,8 @@ torchrun $DISTRIBUTED_ARGS mindspeed_mm/fsdp/train/trainer.py \
 
 各配置段的字段含义，可参考示例配置 `examples/qwen3_5/qwen3_5_4B_config.yaml`，以及 [FSDP2 开发者迁移指南](../../guides/development/fsdp2_model_migration_guide.md)。
 
+MoE 模型可配置专家权重的切分维度，具体条件与配置示例见 [FSDP2 专家权重沿专家维分片](./efsdp_expert_axis.md)。
+
 ### 权重转换
 
 原生 FSDP2 以 DCP 格式保存权重。以 meta device 初始化模型（`training.init_model_with_meta_device: true`）时需加载 DCP 权重，可先用 `mm-convert` 将 HuggingFace 权重转换为 DCP，并将 `training.load` 指向转换输出（`release` 文件夹的上一级目录）：

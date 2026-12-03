@@ -50,9 +50,10 @@ def expert_fully_shard_modules(model: torch.nn.Module, efsdp_mesh, ep_plan: EPPl
 
     config = {'mesh': efsdp_mesh,
               'mp_policy': get_mixprecision_policy(fsdp_plan),
-              'shard_placement_fn': lambda x: Shard(1),
+              'shard_placement_fn': lambda x: Shard(ep_plan.efsdp_shard_dim),
               'offload_policy': cpu_offload}
 
+    print_rank(logger.info, f"Expert FSDP shard dimension: {ep_plan.efsdp_shard_dim}")
     apply_hccl_premul_sum_patch()
     for experts in efsdp_modules:
         if use_hook_module:

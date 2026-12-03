@@ -156,12 +156,44 @@ def tensor_to_dtensor(t: torch.Tensor, device_mesh, placements):
 
 def tensor_to_dtensor_local(t: torch.Tensor, device_mesh, placements):
     """Extract the current rank's local shard from a full tensor."""
-    coordinate = device_mesh.get_coordinate()
-    for mesh_dim, placement in enumerate(placements):
-        if isinstance(placement, Shard):
-            # Split the full tensor and select the current rank's shard.
-            t = placement._replicate_to_shard(t, device_mesh, mesh_dim, coordinate[mesh_dim])
-    return t
+    from torch.distributed.tensor.placement_types import _StridedShard
+    from torch.distributed.tensor._utils import compute_local_shape_and_global_offset
+
+    if device_mesh.get_coordinate() is None:
+        raise ValueError("Current rank is outside the target parameter mesh")
+    placements = list(placements)
+    for axis, placement in enumerate(placements):
+        if isinstance(placement, _StridedShard) and device_mesh.size(axis) == 1:
+            placements[axis] = Replicate()
+
+    # The expert mesh is (efsdp, ep) or (edp, efsdp, ep), with EDP replicated.
+    # This strided-shard branch identifies E-FSDP and EP by position. A mesh
+    # with the last two axes swapped would need separate validation.
+    has_replica = len(placements) == 3 and isinstance(placements[0], Replicate)
+    if len(placements) == 2 or has_replica:
+        efsdp, ep = placements[-2:]
+        if isinstance(efsdp, _StridedShard):
+            ep_axis = len(placements) - 1
+            shards_experts = efsdp.dim == 0 and type(ep) is Shard and ep.dim == 0
+            if not shards_experts or efsdp.split_factor != device_mesh.size(ep_axis):
+                raise ValueError(f"Unsupported strided placements for full-tensor loading: {placements}")
+
+            # The last EP group may be shorter. Use its actual length for the E-FSDP split.
+            efsdp_name, ep_name = device_mesh.mesh_dim_names[-2:]
+            ep_sizes, ep_offsets = compute_local_shape_and_global_offset(
+                t.shape, device_mesh[ep_name], (ep,)
+            )
+            t = t.narrow(0, ep_offsets[0], ep_sizes[0])
+            device_mesh = device_mesh[efsdp_name]
+            placements = [Shard(0)]
+
+    if any(type(p) not in (Replicate, Shard) for p in placements):
+        raise ValueError(f"Expected a rectangular shard for full-tensor loading: {placements}")
+    sizes, offsets = compute_local_shape_and_global_offset(t.shape, device_mesh, placements)
+    slices = []
+    for offset, size in zip(offsets, sizes):
+        slices.append(slice(offset, offset + size))
+    return t[tuple(slices)]
 
 
 def _precreate_dtensor_rng_tracker(model, seed: Optional[int] = None):

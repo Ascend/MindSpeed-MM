@@ -41,6 +41,8 @@ The configuration file follows a six-section structure, with each section respon
 
 For the meaning of the fields in each configuration section, see the example configuration `examples/qwen3_5/qwen3_5_4B_config.yaml` and the [FSDP2 Developer Migration Guide](../../guides/development/fsdp2_model_migration_guide.md).
 
+For MoE models, see [FSDP2 Expert-Axis Weight Sharding](./efsdp_expert_axis.md) for the supported expert weight layouts and a configuration example.
+
 ### Weight Conversion
 
 Native FSDP2 saves weights in DCP format. When initializing the model with meta device (`training.init_model_with_meta_device: true`), DCP weights must be loaded. You can first use `mm-convert` to convert Hugging Face weights to DCP, and point `training.load` to the conversion output (the parent directory of the `release` folder):

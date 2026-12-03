@@ -64,6 +64,11 @@ class EPPlanConfig(BaseArguments):
     apply_efsdp_modules: List[str] = field(default_factory=list)
     _gradient_divide_factor: float = None
 
+    efsdp_shard_dim: Literal[0, 1] = field(
+        default=1,
+        metadata={"help": "Set to 0 to shard stacked expert weights along the expert axis."},
+    )
+
     moe_chunk_size: int = field(
         default=0,
         metadata={"help": "Chunk size for chunked MoE dispatch; 0 means no chunking (the whole token sequence is one chunk)."}
