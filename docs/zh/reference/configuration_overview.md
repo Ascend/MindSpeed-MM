@@ -6,12 +6,12 @@
 
 MindSpeed-MM的配置参数主要有`模型配置`、`数据配置`、 `fsdp2配置`、 `训练参数` 、`工具配置` 、 `环境变量`。
 
-- [模型配置](https://mindspeed-mm.readthedocs.io/zh-cn/latest/config/模型配置.html)
-- [数据配置](https://mindspeed-mm.readthedocs.io/zh-cn/latest/config/数据配置.html)
-- [训练参数](https://mindspeed-mm.readthedocs.io/zh-cn/latest/config/训练参数.html)
-- [fsdp2配置](https://mindspeed-mm.readthedocs.io/zh-cn/latest/config/fsdp2配置.html)
-- [工具配置](https://mindspeed-mm.readthedocs.io/zh-cn/latest/config/工具配置.html)
-- [环境变量](https://mindspeed-mm.readthedocs.io/zh-cn/latest/config/环境变量.html)
+- [模型配置](https://mindspeed-mm.readthedocs.io/zh-cn/latest/reference/model_configuration.html)
+- [数据配置](https://mindspeed-mm.readthedocs.io/zh-cn/latest/reference/data_configuration.html)
+- [训练参数](https://mindspeed-mm.readthedocs.io/zh-cn/latest/reference/training_arguments.html)
+- [fsdp2配置](https://mindspeed-mm.readthedocs.io/zh-cn/latest/reference/mcore-fsdp2_configuration.html)
+- [工具配置](https://mindspeed-mm.readthedocs.io/zh-cn/latest/reference/tools_configuration.html)
+- [环境变量](https://mindspeed-mm.readthedocs.io/zh-cn/latest/reference/environment_variables.html)
 
 ## 配置入口
 
