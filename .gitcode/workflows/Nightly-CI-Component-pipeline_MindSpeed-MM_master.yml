@@ -40,7 +40,7 @@ stages:
         name: Build_nightly_image
         uses: pipelineascode/buildkit-dev/.gitcode/workflows/reusable-build-image.yml@v1.0.1
         with:
-          dockerfile_url: "https://gitcode.com/AscendTest/pytest-infra/blob/main/resources/dockerfile/Dockerfile.mindspeed_mm"
+          dockerfile_url: "https://gitcode.com/Ascend/pytest-infra/blob/main/resources/dockerfile/Dockerfile.mindspeed_mm"
           harbor_registry: "swr.cn-north-4.myhuaweicloud.com"
           harbor_image: "atlas-ci/mindspeed-mm-nightly"
           harbor_tag: "${{ jobs.Prepare_image_tag.outputs.image_tag }}"
