@@ -43,6 +43,7 @@ class SkipRecomputeFlashAttention(torch.autograd.Function):
         inner_precise,
         sparse_mode,
         metric_sink=None,
+        next_tockens=2147483647,
     ):
         layer_idx, depth = TrainingContext().get_layer_index(), TrainingContext().get_model_depth()
 
@@ -65,6 +66,7 @@ class SkipRecomputeFlashAttention(torch.autograd.Function):
                 keep_prob=keep_prob,
                 inner_precise=inner_precise,
                 sparse_mode=sparse_mode,
+                next_tockens=next_tockens,
             )[:3]
             if metric_sink is not None:
                 metric_sink(softmax_max)
@@ -126,6 +128,7 @@ class SkipRecomputeFlashAttention(torch.autograd.Function):
         ctx.keep_prob = keep_prob
         ctx.inner_precise = inner_precise
         ctx.sparse_mode = sparse_mode
+        ctx.next_tockens = next_tockens
 
         # Let checkpoint saved-tensor hooks manage the attention mask's lifetime.
         ctx.save_for_backward(q, k, v, attn_output, softmax_max, softmax_sum, atten_mask)
@@ -164,7 +167,8 @@ class SkipRecomputeFlashAttention(torch.autograd.Function):
             scale_value=scale,
             keep_prob=keep_prob,
             inner_precise=inner_precise,
-            sparse_mode=sparse_mode
+            sparse_mode=sparse_mode,
+            next_tockens=ctx.next_tockens,
         )[:3]
 
         return (
@@ -173,7 +177,7 @@ class SkipRecomputeFlashAttention(torch.autograd.Function):
             None, None,              # padding_mask, atten_mask
             None, None,              # actual_seq_qlen, actual_seq_kvlen
             None, None, None, None,  # scale, keep_prob, inner_precise, sparse_mode
-            None                     # metric_sink
+            None, None               # metric_sink, next_tockens
         )
 
 
@@ -191,9 +195,10 @@ def skip_recompute_flash_attention(
     inner_precise=0,
     sparse_mode=0,
     metric_sink=None,
+    next_tockens=2147483647,
 ):
     attn_output = SkipRecomputeFlashAttention.apply(
-        q, k, v, head_num, layout, pse, padding_mask, atten_mask, actual_seq_qlen, actual_seq_kvlen, scale, keep_prob, inner_precise, sparse_mode, metric_sink
+        q, k, v, head_num, layout, pse, padding_mask, atten_mask, actual_seq_qlen, actual_seq_kvlen, scale, keep_prob, inner_precise, sparse_mode, metric_sink, next_tockens
     )
 
     return attn_output

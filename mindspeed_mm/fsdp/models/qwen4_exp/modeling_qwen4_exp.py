@@ -1199,6 +1199,7 @@ def qsa_flash_attention_forward(
     op_kwargs = dict(
         atten_mask=blocked, scale=scaling if scaling is not None else query.shape[-1] ** -0.5,
         keep_prob=1.0 - dropout, sparse_mode=0, inner_precise=2,
+        next_tockens=0 if module.is_causal and sq == key.shape[2] else 2147483647,
     )
     if skip_recompute:
         from mindspeed_mm.fsdp.ops.flash_attn.skip_recompute_flash_attn import skip_recompute_flash_attention
