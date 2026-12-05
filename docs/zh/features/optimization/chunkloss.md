@@ -20,11 +20,11 @@ FSDP2 + MCORE
 
 ### CCE融合算子（impl_type: cce）
 
-`impl_type=cce`采用Cut Cross-Entropy思路，在**词表维度**进行tile流式分块并配合在线softmax，前向过程从不物化完整的`[N, V]` logits（仅保留用于反向重算所需的激活值），从而在降低显存峰值的同时减少多层调用开销。
+`impl_type=cce`采用Cut Cross-Entropy思路，在**词表维度**进行tile流式分块并配合在线softmax。默认只保留用于反向重算所需的激活值，不物化完整的`[N, V]` logits，从而在降低显存峰值的同时减少多层调用开销。
 
 - **两层分块**：外层按序列长度切成`seq_chunk_size`段（可选，由`chunk_size`复用，`None`表示单段不切分）；内层将词表切成大小为`vocab_tile_size`的tile逐一处理。
 - **双流（dual-stream）流水**：Cube流执行`hidden @ head`的矩阵乘，Vector流执行tile级在线softmax与累加，配合滑动窗口（NSLOT轮转）重叠计算，提升硬件利用率。
-- **反向重算**：基于前向缓存激活值重算所需梯度，无需额外保存完整logits。
+- **反向重算或读回**：默认基于前向缓存激活值重算所需梯度，无需额外保存完整logits；设置`store_logits: true`时保存与`hidden_states`相同dtype的完整logits，反向直接读回并跳过重算，以额外`N*V*element_size`字节显存（BF16时为`N*V*2`字节）换取更少矩阵乘。
 - **更轻的实现**：直接替换`ChunkLoss` + `calculate_lm_loss` + `fixed_cross_entropy`三层调用栈为融合算子`chunk_loss_cce_fused`，并可在无Triton环境下正常运行。
 
 ## 使用方法
@@ -52,8 +52,9 @@ features:
 | `chunkloss_plan.apply_module` | str | `lm_head` | 应用ChunkLoss的模块（要求该模块为 `nn.Linear`，否则报错）。 |
 | `chunkloss_plan.chunk_size` | int | `1024` | 静态分块时每块的大小（token数），仅`enable_chunk_loss`生效。`impl_type=legacy`时`None`自动按`1024`生效；`impl_type=cce`时该字段复用为外层序列切分大小（`seq_chunk_size`），`None`或`0`表示单段不切分。 |
 | `chunkloss_plan.total_chunk_size` | int | `4096` | 动态分块时单次计算的总token上限，仅 `enable_dynamic_chunk_loss` 生效，每块大小按批大小自动推导。 |
-| `chunkloss_plan.impl_type` | str | `legacy` | 可实现选型：`legacy`（默认）或`cce`。设为`cce`时`vocab_tile_size`生效。 |
+| `chunkloss_plan.impl_type` | str | `legacy` | 可实现选型：`legacy`（默认）或`cce`。设为`cce`时`vocab_tile_size`和`store_logits`生效。 |
 | `chunkloss_plan.vocab_tile_size` | int | `4096` | CCE的词表tile大小（仅`impl_type=cce`生效）。 |
+| `chunkloss_plan.store_logits` | bool | `false` | CCE是否保存完整logits供反向读回；开启后跳过重算，但额外占用`N*V*element_size`字节显存（仅`impl_type=cce`生效）。 |
 
 可参考 `examples/qwen3_5/qwen3_5_4B_config.yaml`。
 
@@ -66,15 +67,17 @@ features:
     apply_module: lm_head
     impl_type: cce
     vocab_tile_size: 4096
+    store_logits: false
     chunk_size: 1024
 ```
 
 `impl_type=cce`相关的参数说明：
 
 - `enable_chunk_loss`：CCE依赖该总开关必须为`true`，否则配置会校验报错（见`chunkloss_plan`归一化逻辑）。
-- `impl_type`：实现的选型，`legacy`（默认）或`cce`。设为`cce`后`vocab_tile_size`生效。
+- `impl_type`：实现的选型，`legacy`（默认）或`cce`。设为`cce`后`vocab_tile_size`和`store_logits`生效。
 - `vocab_tile_size`：CCE的词表tile大小，默认`4096`（仅`impl_type=cce`生效）。推荐`4096`平衡tile数与单tile内核开销，或用`8192`减半tile数以降低宿主侧事件开销（代价是slot显存翻倍）。
-- `chunk_size`：在`impl_type=cce`下复用为外层序列切分大小（`seq_chunk_size`），`None`或`0`表示单段不切分（仅`enable_chunk_loss`时生效）。
+- `store_logits`：默认`false`，反向重算logits。设为`true`且需要构建反向图时，前向额外保存完整logits，反向直接读回并跳过一遍`N*V*H`矩阵乘；`no_grad`评估不会分配该缓冲区。其中`N`为过滤忽略token后的展平token数，`V`为词表大小，logits dtype与`hidden_states`相同。适用于显存余量充足、追求loss速度的场景。
+- `chunk_size`：在`impl_type=cce`下复用为外层序列切分大小（`seq_chunk_size`），`None`或`0`表示单段不切分（仅`enable_chunk_loss`时生效）。开启`store_logits`时，各分段的完整logits会保留到反向，因此减小`chunk_size`不会降低这部分logits的总显存占用。
 
 CCE不额外引入独立启动脚本，直接在标准启动脚本所加载的config中开启即可，参考`examples/qwen3_5/finetune_qwen3_5_35B.sh`。
 

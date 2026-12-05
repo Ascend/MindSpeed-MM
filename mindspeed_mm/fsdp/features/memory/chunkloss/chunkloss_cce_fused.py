@@ -31,6 +31,7 @@ def chunk_loss_cce_fused(
     vt: int = 4096,
     ignore_index: int = -100,
     seq_chunk_size: int = None,
+    store_logits: bool = False,
 ) -> torch.Tensor:
     """CCE multi-stream chunk loss.
 
@@ -45,6 +46,10 @@ def chunk_loss_cce_fused(
             dimension. When 0 < seq_chunk_size < N, the tokens are split into segments
             of seq_chunk_size and each segment runs CCE independently with its loss
             summed up. None/<=0/>=N keeps the single-segment behavior.
+        store_logits: save the full (N, V) logits in the hidden dtype for backward
+            instead of recomputing vocab tiles. This trades N*V*element_size bytes
+            of device memory for one fewer N*V*H matmul. False keeps the default
+            recompute path. No logits are saved when gradients are disabled.
 
     Returns:
         scalar loss tensor
@@ -55,6 +60,11 @@ def chunk_loss_cce_fused(
     """
     from mindspeed_mm.fsdp.features.memory.chunkloss.chunkloss_cce_kernels import ChunkLossCceFused
 
+    store_logits = (
+        store_logits
+        and torch.is_grad_enabled()
+        and (hidden_states.requires_grad or head_weight.requires_grad)
+    )
     if hidden_states.ndim == 3:
         B, S, H = hidden_states.shape
         h = hidden_states.reshape(-1, H).contiguous()
@@ -77,7 +87,9 @@ def chunk_loss_cce_fused(
         loss = None
         for s in range(0, h.shape[0], seq_chunk_size):
             e = min(s + seq_chunk_size, h.shape[0])
-            seg_loss = ChunkLossCceFused.apply(h[s:e], head_weight, labels[s:e], vt, ignore_index)
+            seg_loss = ChunkLossCceFused.apply(
+                h[s:e], head_weight, labels[s:e], vt, ignore_index, store_logits,
+            )
             loss = seg_loss if loss is None else loss + seg_loss
         return loss
-    return ChunkLossCceFused.apply(h, head_weight, labels, vt, ignore_index)
+    return ChunkLossCceFused.apply(h, head_weight, labels, vt, ignore_index, store_logits)

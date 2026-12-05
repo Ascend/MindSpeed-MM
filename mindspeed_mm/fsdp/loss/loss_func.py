@@ -175,6 +175,7 @@ def build_loss_func(
     chunk_size=None,
     vocab_tile_size=None,
     is_mtp=False,
+    store_logits=False,
     **kwargs
 ):
     outer_labels = kwargs.get("labels", None)
@@ -219,7 +220,7 @@ def build_loss_func(
             loss = chunk_loss_cce_fused(
                 hidden_states, head_weight, shift_labels,
                 vt=vocab_tile_size, ignore_index=ignore_index,
-                seq_chunk_size=chunk_size,
+                seq_chunk_size=chunk_size, store_logits=store_logits,
             )
             # Alpha normalization (CCE forward outputs unnormalized sum loss)
             # Autograd automatically handles gradient scaling for / alpha during backward

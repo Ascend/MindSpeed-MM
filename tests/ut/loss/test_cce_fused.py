@@ -90,14 +90,14 @@ def _alpha(shift_labels):
 # ============================================================
 # 三条路线的封装（all 输出归一化平均 loss + 梯度）
 # ============================================================
-def run_fused(hidden_states, head_weight, shift_labels, vt=4096, seq_chunk_size=None):
+def run_fused(hidden_states, head_weight, shift_labels, vt=4096, seq_chunk_size=None, store_logits=False):
     """CCE fused 路线: chunk_loss_cce_fused + alpha 归一化。"""
     h = hidden_states.detach().clone().requires_grad_(True)
     w = head_weight.detach().clone().requires_grad_(True)
     alpha = _alpha(shift_labels)
     loss = chunk_loss_cce_fused(
         h, w, shift_labels, vt=vt, ignore_index=IGNORE_INDEX,
-        seq_chunk_size=seq_chunk_size,
+        seq_chunk_size=seq_chunk_size, store_logits=store_logits,
     )
     if alpha.item() > 0:
         loss = loss / alpha
@@ -200,11 +200,58 @@ class TestCceFusedAgainstLegacy:
         assert rel_err(ghf, ghl) < GH_REL_THRESH
         assert rel_err(gwf, gwl) < GW_REL_THRESH
 
-    def test_seq_chunk_size(self):
+    def test_store_logits_matches_recompute(self, monkeypatch):
+        """store 路径覆盖尾 tile 和 slot 复用，逐位一致且跳过重算矩阵乘。"""
+        h, w, shift_labels = make_inputs(2, 16, 128, 5000, ignore_ratio=0.3)
+        mm_calls = 0
+        real_mm = torch.mm
+
+        def counted_mm(*args, **kwargs):
+            nonlocal mm_calls
+            mm_calls += 1
+            return real_mm(*args, **kwargs)
+
+        monkeypatch.setattr(torch, "mm", counted_mm)
+        recompute = run_fused(h, w, shift_labels, vt=1024, store_logits=False)
+        recompute_mm_calls = mm_calls
+        mm_calls = 0
+        stored = run_fused(h, w, shift_labels, vt=1024, store_logits=True)
+
+        assert not has_nan(*stored)
+        for stored_value, recompute_value in zip(stored, recompute):
+            assert torch.equal(stored_value, recompute_value)
+        assert recompute_mm_calls - mm_calls == w.shape[0] // 1024
+
+    def test_store_logits_skips_allocation_without_grad(self, monkeypatch):
+        """no_grad 评估不分配反向才使用的完整 logits。"""
+        h, w, shift_labels = make_inputs(1, 8, 64, 1000, ignore_ratio=0.0)
+        h.requires_grad_(True)
+        w.requires_grad_(True)
+        n_tokens = int((shift_labels.reshape(-1) != IGNORE_INDEX).sum())
+        logits_shape = (n_tokens, w.shape[0])
+        allocations = []
+        real_empty = torch.empty
+
+        def tracked_empty(*args, **kwargs):
+            allocations.append(tuple(args))
+            return real_empty(*args, **kwargs)
+
+        monkeypatch.setattr(torch, "empty", tracked_empty)
+        chunk_loss_cce_fused(h, w, shift_labels, store_logits=True)
+        assert logits_shape in allocations
+
+        allocations.clear()
+        with torch.no_grad():
+            chunk_loss_cce_fused(h, w, shift_labels, store_logits=True)
+        torch.npu.synchronize()
+        assert logits_shape not in allocations
+
+    @pytest.mark.parametrize("store_logits", [False, True])
+    def test_seq_chunk_size(self, store_logits):
         """fused 外层序列分片(seq_chunk_size<N)应等价于不分片。"""
         h, w, shift_labels = make_inputs(1, 64, 256, 2048, ignore_ratio=0.1)
-        single = run_fused(h, w, shift_labels, vt=1024, seq_chunk_size=None)
-        chunked = run_fused(h, w, shift_labels, vt=1024, seq_chunk_size=16)
+        single = run_fused(h, w, shift_labels, vt=1024, seq_chunk_size=None, store_logits=store_logits)
+        chunked = run_fused(h, w, shift_labels, vt=1024, seq_chunk_size=16, store_logits=store_logits)
 
         assert not has_nan(*chunked)
         assert rel_err(chunked[0], single[0]) < LOSS_REL_THRESH, "seq_chunk loss 与单段不一致"
@@ -241,6 +288,57 @@ class TestCceFusedAgainstTorchGolden:
         assert rel_err(lf, lg) < 5e-2
         assert rel_err(ghf, ghg) < 1e-1
         assert rel_err(gwf, gwg) < 1e-1
+
+
+class TestCceFusedStreamRace:
+    """跨流梯度初始化竞态的确定性回归。"""
+
+    @pytest.mark.parametrize("store_logits", [False, True])
+    def test_grad_e_zero_init_race(self, store_logits, monkeypatch):
+        """当前流延迟清零时，隐藏梯度仍须先清零再累加。"""
+        N, D, V = 32, 128, 256
+        hidden = torch.ones(N, D, device=DEVICE, dtype=torch.bfloat16)
+        weight = torch.zeros(V, D, device=DEVICE, dtype=torch.bfloat16)
+        weight[0, 0], weight[0, 1] = 1, -1
+        weight[1, 0], weight[1, 1] = -1, 1
+        labels = torch.zeros(N, device=DEVICE, dtype=torch.int64)
+
+        expected = torch.zeros(N, D, dtype=torch.float32)
+        expected[:, 0] = -1
+        expected[:, 1] = 1
+
+        def run_backward():
+            h = hidden.detach().clone().requires_grad_(True)
+            w = weight.detach().clone().requires_grad_(True)
+            loss = chunk_loss_cce_fused(h, w, labels, vt=V, store_logits=store_logits)
+            loss.backward()
+            torch.npu.synchronize()
+            return h.grad.detach().float().cpu()
+
+        control = run_backward()
+        assert torch.equal(control, expected), "无延迟对照未得到解析隐藏梯度"
+
+        delay_size = 8192
+        delay_a = torch.randn(delay_size, delay_size, device=DEVICE, dtype=torch.bfloat16)
+        delay_b = torch.randn(delay_size, delay_size, device=DEVICE, dtype=torch.bfloat16)
+        delay_out = torch.empty(delay_size, delay_size, device=DEVICE, dtype=torch.bfloat16)
+        real_zeros = torch.zeros
+        triggered = False
+
+        def delayed_zeros(*args, **kwargs):
+            nonlocal triggered
+            shape = tuple(args[:2]) if len(args) >= 2 and all(isinstance(v, int) for v in args[:2]) else None
+            if not triggered and shape == (N, D) and kwargs.get("dtype") is torch.float32:
+                triggered = True
+                for _ in range(8):
+                    torch.mm(delay_a, delay_b, out=delay_out)
+            return real_zeros(*args, **kwargs)
+
+        monkeypatch.setattr(torch, "zeros", delayed_zeros)
+        actual = run_backward()
+        assert triggered, "未拦截到 grad_e 清零，延迟未生效"
+        wrong = int((actual != expected).sum())
+        assert wrong == 0, f"清零与梯度累加发生竞态，错误元素数={wrong}, 首对梯度={actual[0, :2].tolist()}"
 
 
 class TestCceFusedEdgeCases:

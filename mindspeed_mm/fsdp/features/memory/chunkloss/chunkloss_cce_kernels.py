@@ -24,11 +24,11 @@ Algorithm origin: Apple Cut-Cross-Entropy (ml-cross-entropy), adapted for NPU.
 
 Key ideas:
   1. Forward: stream logits tile-by-tile along the vocab dimension, merge logsumexp online,
-     extract the correct-class logit directly -- never materialize the full (N, V) logits,
-     only save lse (N,) for backward (CCE's main memory advantage).
-  2. Backward: recompute logits tiles from saved lse, compute p = softmax - onehot,
-     accumulate dE/dC at tile granularity -- again, no full p materialization.
-  3. Multi-stream: cube stream keeps matmul saturated, vector stream runs tile kernels,
+     extract the correct-class logit directly. By default only lse (N,) is saved for backward;
+     store_logits=True also saves the full (N, V) logits in the hidden dtype.
+  2. Backward: recompute logits tiles from saved lse or load the stored tiles, compute
+     p = softmax - onehot, and accumulate dE/dC at tile granularity without materializing full p.
+  3. Dual-stream: the current stream runs matmuls, a dedicated vector stream runs tile kernels,
      NSLOT=3 tile buffers rotate, events enforce ordering.
 
 Replaces the three-layer stack (ChunkLoss + calculate_lm_loss + fixed_cross_entropy) in chunkloss.py.
@@ -46,15 +46,15 @@ from mindspeed_mm.fsdp.utils.device import create_event, create_stream, get_curr
 NSLOT = 3
 
 # Stream creation on Ascend is expensive (can introduce hundreds of ms bubbles per call).
-# Cache streams globally; events are lightweight and created on demand.
-_STREAMS = {}
+# Cache the vector stream globally; events are lightweight and created on demand.
+_VECTOR_STREAMS = {}
 
 
-def _get_streams(device):
+def _get_vector_stream(device):
     key = device.index if device.index is not None else -1
-    if key not in _STREAMS:
-        _STREAMS[key] = (create_stream(device), create_stream(device))
-    return _STREAMS[key]
+    if key not in _VECTOR_STREAMS:
+        _VECTOR_STREAMS[key] = create_stream(device)
+    return _VECTOR_STREAMS[key]
 
 
 def _tile_ranges(V, vt):
@@ -111,6 +111,81 @@ def _fwd_tile_kernel(
 
 
 @triton.jit
+def _fwd_tile_store_kernel(
+    TILE, G, Y, M, S, COR,
+    N, vt, V0,
+    stride_tn, stride_gn,
+    IGNORE_INDEX: tl.constexpr,
+    BR: tl.constexpr,
+    BV: tl.constexpr,
+):
+    """Forward online softmax with a bf16 copy of each tile saved for backward."""
+    pid = tl.program_id(0)
+    rows = pid * BR + tl.arange(0, BR)
+    rmask = rows < N
+    rows64 = rows.to(tl.int64)
+    m_in = tl.load(M + rows, mask=rmask, other=-float('inf'))
+    s_in = tl.load(S + rows, mask=rmask, other=0.0)
+    y = tl.load(Y + rows, mask=rmask, other=IGNORE_INDEX).to(tl.int32)
+
+    mt = tl.full((BR,), -float('inf'), tl.float32)
+    st = tl.zeros((BR,), tl.float32)
+    cor = tl.zeros((BR,), tl.float32)
+    y_loc = y - V0
+    for v0 in range(0, vt, BV):
+        offs = v0 + tl.arange(0, BV)
+        lm = rmask[:, None] & (offs < vt)[None, :]
+        x = tl.load(TILE + rows[:, None] * stride_tn + offs[None, :],
+                    mask=lm, other=-float('inf')).to(tl.float32)
+        tl.store(G + rows64[:, None] * stride_gn + (V0 + offs)[None, :],
+                 x.to(G.dtype.element_ty), mask=lm)
+        nm = tl.maximum(mt, tl.max(x, axis=1))
+        st = st * tl.exp(mt - nm) + tl.sum(tl.exp(x - nm[:, None]), axis=1)
+        mt = nm
+        cor += tl.sum(tl.where(offs[None, :] == y_loc[:, None], x, 0.0), axis=1)
+
+    new_m = tl.maximum(m_in, mt)
+    s_new = s_in * tl.exp(m_in - new_m) + st * tl.exp(mt - new_m)
+    tl.store(M + rows, new_m, mask=rmask)
+    tl.store(S + rows, s_new, mask=rmask)
+    valid = (y != IGNORE_INDEX) & (y_loc >= 0) & (y_loc < vt)
+    tl.store(COR + rows,
+             tl.load(COR + rows, mask=rmask, other=0.0) + tl.where(valid, cor, 0.0),
+             mask=rmask)
+
+
+@triton.jit
+def _bwd_tile_load_kernel(
+    G, TILE, Y, LSE,
+    N, vt, V0,
+    stride_gn, stride_tn,
+    IGNORE_INDEX: tl.constexpr,
+    BR: tl.constexpr,
+    BV: tl.constexpr,
+):
+    """Load a saved tile and write p=softmax-onehot into a contiguous slot."""
+    pid = tl.program_id(0)
+    rows = pid * BR + tl.arange(0, BR)
+    rmask = rows < N
+    rows64 = rows.to(tl.int64)
+    y = tl.load(Y + rows, mask=rmask, other=IGNORE_INDEX).to(tl.int32)
+    lse = tl.load(LSE + rows, mask=rmask, other=0.0)
+    y_loc = y - V0
+    valid = (y != IGNORE_INDEX) & rmask
+
+    for v0 in range(0, vt, BV):
+        offs = v0 + tl.arange(0, BV)
+        lm = rmask[:, None] & (offs < vt)[None, :]
+        x = tl.load(G + rows64[:, None] * stride_gn + (V0 + offs)[None, :],
+                    mask=lm, other=-float('inf')).to(tl.float32)
+        p = tl.exp(x - lse[:, None])
+        p = tl.where(offs[None, :] == y_loc[:, None], p - 1.0, p)
+        p = tl.where(valid[:, None], p, 0.0)
+        tl.store(TILE + rows[:, None] * stride_tn + offs[None, :],
+                 p.to(TILE.dtype.element_ty), mask=lm)
+
+
+@triton.jit
 def _bwd_tile_kernel(
     TILE, Y, LSE,
     N, vt, V0,
@@ -158,11 +233,12 @@ class ChunkLossCceFused(torch.autograd.Function):
         shift_labels: (N,) int64, already flattened
         vt: vocab tile size, recommended 4096
         ignore_index: default -100
+        store_logits: save full logits in the hidden dtype and skip backward recompute when True
 
-    Multi-stream pipeline:
-      - stream_cube: all matmuls (fwd projection / bwd recompute / dC / dE-addmm), cube never idle
-      - stream_vec: sequential tile kernels (online softmax state is ordered; grad_e addmm is
-        naturally ordered within the cube stream)
+    Dual-stream pipeline:
+      - current stream: all matmuls (fwd projection / bwd recompute / dC / dE-addmm)
+      - vector stream: sequential tile kernels (online softmax state is ordered; grad_e addmm is
+        naturally ordered within the current stream)
       - NSLOT=3 tile buffers rotate, events enforce ordering:
         wait kernel(i-NSLOT) before writing slot, wait matmul(i) before kernel(i),
         wait kernel(i) before dC/dE(i)
@@ -170,7 +246,7 @@ class ChunkLossCceFused(torch.autograd.Function):
     """
 
     @staticmethod
-    def forward(ctx, hidden_states, head_weight, shift_labels, vt, ignore_index=-100):
+    def forward(ctx, hidden_states, head_weight, shift_labels, vt, ignore_index=-100, store_logits=False):
         hidden = hidden_states.contiguous()
         weight = head_weight.contiguous()
         labels = shift_labels.contiguous()
@@ -181,13 +257,12 @@ class ChunkLossCceFused(torch.autograd.Function):
         m = torch.full((N,), -float('inf'), dtype=torch.float32, device=device)
         s = torch.zeros(N, dtype=torch.float32, device=device)
         correct = torch.zeros(N, dtype=torch.float32, device=device)
+        logits_buf = torch.empty(N, V, dtype=hidden.dtype, device=device) if store_logits else None
 
         tiles = _tile_ranges(V, vt)
         T = len(tiles)
         cur = get_current_stream()
-        s_cube, s_vec = _get_streams(device)
-        ev_start = create_event()
-        ev_start.record(cur)
+        s_vec = _get_vector_stream(device)
 
         slots = [torch.empty(N, vt, dtype=hidden.dtype, device=device) for _ in range(NSLOT)]
         ev_mm = [create_event() for _ in range(T)]
@@ -198,30 +273,34 @@ class ChunkLossCceFused(torch.autograd.Function):
         # then the vec loop runs, all slot-reuse waits become no-ops, and matmul
         # will overwrite slots still being read by the kernel (loss wrong, grad correct).
         for i, (v0, v1) in enumerate(tiles):
-            # Cube stream: matmul, wait for kernel(i-NSLOT) before reusing the slot
-            with switch_to_specified_stream(s_cube):
-                if i == 0:
-                    s_cube.wait_event(ev_start)
-                if i >= NSLOT:
-                    s_cube.wait_event(ev_k[i - NSLOT])
-                if v1 - v0 == vt:
-                    torch.mm(hidden, weight[v0:v1].t(), out=slots[i % NSLOT])
-                else:
-                    slots[i % NSLOT] = hidden @ weight[v0:v1].t()
-                ev_mm[i].record(s_cube)
+            # Current stream: matmul, wait for kernel(i-NSLOT) before reusing the slot
+            if i >= NSLOT:
+                cur.wait_event(ev_k[i - NSLOT])
+            if v1 - v0 == vt:
+                torch.mm(hidden, weight[v0:v1].t(), out=slots[i % NSLOT])
+            else:
+                slots[i % NSLOT] = hidden @ weight[v0:v1].t()
+            ev_mm[i].record(cur)
             # Vector stream: ordered tile kernel execution (online softmax state is sequential)
             with switch_to_specified_stream(s_vec):
-                if i == 0:
-                    s_vec.wait_event(ev_start)
                 s_vec.wait_event(ev_mm[i])
                 tile = slots[i % NSLOT]
-                _fwd_tile_kernel[(triton.cdiv(N, 32),)](
-                    tile, labels, m, s, correct,
-                    N, v1 - v0, v0,
-                    tile.stride(0),
-                    IGNORE_INDEX=ignore_index,
-                    BR=32, BV=256, num_warps=8,
-                )
+                if store_logits:
+                    _fwd_tile_store_kernel[(triton.cdiv(N, 32),)](
+                        tile, logits_buf, labels, m, s, correct,
+                        N, v1 - v0, v0,
+                        tile.stride(0), logits_buf.stride(0),
+                        IGNORE_INDEX=ignore_index,
+                        BR=32, BV=256, num_warps=8,
+                    )
+                else:
+                    _fwd_tile_kernel[(triton.cdiv(N, 32),)](
+                        tile, labels, m, s, correct,
+                        N, v1 - v0, v0,
+                        tile.stride(0),
+                        IGNORE_INDEX=ignore_index,
+                        BR=32, BV=256, num_warps=8,
+                    )
                 ev_k[i].record(s_vec)
 
         cur.wait_event(ev_k[-1])
@@ -229,90 +308,98 @@ class ChunkLossCceFused(torch.autograd.Function):
         valid = labels != ignore_index
         loss = torch.where(valid, lse - correct, torch.zeros_like(lse)).sum()
 
-        ctx.save_for_backward(hidden, weight, labels, lse)
+        ctx.save_for_backward(hidden, weight, labels, lse, logits_buf)
         ctx.vt = vt
         ctx.ignore_index = ignore_index
+        ctx.store_logits = store_logits
         return loss
 
     @staticmethod
     def backward(ctx, grad_output):
-        hidden, weight, labels, lse = ctx.saved_tensors
+        hidden, weight, labels, lse, logits_buf = ctx.saved_tensors
         N, D = hidden.shape
         V = weight.shape[0]
         vt = ctx.vt
         device = hidden.device
+        store_logits = ctx.store_logits
 
         tiles = _tile_ranges(V, vt)
         T = len(tiles)
         cur = get_current_stream()
-        s_cube, s_vec = _get_streams(device)
-        ev_start = create_event()
-        ev_start.record(cur)
+        s_vec = _get_vector_stream(device)
+        if store_logits:
+            ev_start = create_event()
+            ev_start.record(cur)
 
         grad_e = torch.zeros(N, D, dtype=torch.float32, device=device)
         grad_c = torch.empty(V, D, dtype=weight.dtype, device=device)
         slots = [torch.empty(N, vt, dtype=hidden.dtype, device=device) for _ in range(NSLOT)]
-        ev_mm = [create_event() for _ in range(T)]
+        ev_mm = [create_event() for _ in range(T)] if not store_logits else None
         ev_k = [create_event() for _ in range(T)]
-        ev_g = [create_event() for _ in range(T)]
+        ev_g = [create_event() for _ in range(T)] if store_logits else None
 
-        # Prefetch tile 0's recompute matmul
-        with switch_to_specified_stream(s_cube):
-            s_cube.wait_event(ev_start)
+        if not store_logits:
+            # Prefetch tile 0's recompute matmul
             v0, v1 = tiles[0]
             if v1 - v0 == vt:
                 torch.mm(hidden, weight[v0:v1].t(), out=slots[0])
             else:
                 slots[0] = hidden @ weight[v0:v1].t()
-            ev_mm[0].record(s_cube)
+            ev_mm[0].record(cur)
 
-        with switch_to_specified_stream(s_vec):
-            s_vec.wait_event(ev_start)
+        if store_logits:
+            with switch_to_specified_stream(s_vec):
+                s_vec.wait_event(ev_start)
 
         for i, (v0, v1) in enumerate(tiles):
-            # Prefetch tile i+1's recompute matmul (wait for the slot's kernel(i+1-NSLOT))
-            if i + 1 < T:
+            # Prefetch tile i+1's recompute matmul
+            if not store_logits and i + 1 < T:
                 nv0, nv1 = tiles[i + 1]
-                with switch_to_specified_stream(s_cube):
-                    if i + 1 >= NSLOT:
-                        # The slot's previous user is tile(i+1-NSLOT)'s dC/dE matmul.
-                        # Must wait on ev_g (after kernel), not ev_k.
-                        s_cube.wait_event(ev_g[i + 1 - NSLOT])
-                    slot = slots[(i + 1) % NSLOT]
-                    if nv1 - nv0 == vt:
-                        torch.mm(hidden, weight[nv0:nv1].t(), out=slot)
-                    else:
-                        # Tail tile: non-contiguous out, allocate new tensor
-                        slots[(i + 1) % NSLOT] = hidden @ weight[nv0:nv1].t()
-                    ev_mm[i + 1].record(s_cube)
+                slot = slots[(i + 1) % NSLOT]
+                if nv1 - nv0 == vt:
+                    torch.mm(hidden, weight[nv0:nv1].t(), out=slot)
+                else:
+                    # Tail tile: non-contiguous out, allocate new tensor
+                    slots[(i + 1) % NSLOT] = hidden @ weight[nv0:nv1].t()
+                ev_mm[i + 1].record(cur)
 
             # Vector stream: tile kernel writes p in-place into the slot
             with switch_to_specified_stream(s_vec):
-                s_vec.wait_event(ev_mm[i])
                 tile = slots[i % NSLOT]
-                _bwd_tile_kernel[(triton.cdiv(N, 32),)](
-                    tile, labels, lse,
-                    N, v1 - v0, v0,
-                    tile.stride(0),
-                    IGNORE_INDEX=ctx.ignore_index,
-                    BR=32, BV=256, num_warps=8,
-                )
+                if store_logits:
+                    if i >= NSLOT:
+                        s_vec.wait_event(ev_g[i - NSLOT])
+                    _bwd_tile_load_kernel[(triton.cdiv(N, 32),)](
+                        logits_buf, tile, labels, lse,
+                        N, v1 - v0, v0,
+                        logits_buf.stride(0), tile.stride(0),
+                        IGNORE_INDEX=ctx.ignore_index,
+                        BR=32, BV=256, num_warps=8,
+                    )
+                else:
+                    s_vec.wait_event(ev_mm[i])
+                    _bwd_tile_kernel[(triton.cdiv(N, 32),)](
+                        tile, labels, lse,
+                        N, v1 - v0, v0,
+                        tile.stride(0),
+                        IGNORE_INDEX=ctx.ignore_index,
+                        BR=32, BV=256, num_warps=8,
+                    )
                 ev_k[i].record(s_vec)
 
-            # Cube stream: wait kernel(i) -> dC matmul -> dE addmm (grad_e ordered within the same stream)
-            with switch_to_specified_stream(s_cube):
-                s_cube.wait_event(ev_k[i])
-                tile = slots[i % NSLOT][:, : v1 - v0] if v1 - v0 < vt else slots[i % NSLOT]
-                # grad_c[v0:v1] is written exactly once per backward (each tile covers a
-                # distinct vocab range), so weight-dtype storage is safe and avoids the
-                # fp32 intermediate + trailing dtype cast.
-                torch.mm(tile.t(), hidden, out=grad_c[v0:v1])
-                torch.addmm(grad_e, tile, weight[v0:v1], out=grad_e)
-                ev_g[i].record(s_cube)
+            # Current stream: wait kernel(i) -> dC matmul -> dE addmm
+            cur.wait_event(ev_k[i])
+            tile = slots[i % NSLOT][:, : v1 - v0] if v1 - v0 < vt else slots[i % NSLOT]
+            # grad_c[v0:v1] is written exactly once per backward (each tile covers a
+            # distinct vocab range), so weight-dtype storage is safe and avoids the
+            # fp32 intermediate + trailing dtype cast.
+            torch.mm(tile.t(), hidden, out=grad_c[v0:v1])
+            torch.addmm(grad_e, tile, weight[v0:v1], out=grad_e)
+            if store_logits:
+                ev_g[i].record(cur)
 
-        cur.wait_event(ev_g[-1])
         grad_e = grad_e.to(hidden.dtype)
         if not torch.equal(grad_output, torch.tensor(1.0, device=device)):
             grad_e = grad_e * grad_output
             grad_c = grad_c * grad_output
-        return grad_e, grad_c, None, None, None
+        return grad_e, grad_c, None, None, None, None

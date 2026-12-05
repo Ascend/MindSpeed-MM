@@ -248,6 +248,32 @@ def test_feature_arguments_keep_enabled_chunk_loss_options():
     assert config.chunkloss_plan.vocab_tile_size is None
 
 
+def test_feature_arguments_cce_store_logits():
+    default = FeatureArguments(
+        enable_chunk_loss=True,
+        chunkloss_plan={"impl_type": "cce"},
+    )
+    assert default.chunkloss_plan.store_logits is False
+
+    config = FeatureArguments(
+        enable_chunk_loss=True,
+        chunkloss_plan={"impl_type": "cce", "store_logits": True},
+    )
+    assert config.chunkloss_plan.store_logits is True
+
+    legacy = FeatureArguments(
+        enable_chunk_loss=True,
+        chunkloss_plan={"impl_type": "legacy", "store_logits": True},
+    )
+    assert legacy.chunkloss_plan.store_logits is False
+
+    disabled = FeatureArguments(
+        enable_chunk_loss=False,
+        chunkloss_plan={"impl_type": "legacy", "store_logits": True},
+    )
+    assert disabled.chunkloss_plan.store_logits is False
+
+
 @pytest.mark.parametrize(("accumulation", "expected_batch_size"), [(None, 8), (3, 24)])
 def test_training_arguments_compute_global_batch_size(accumulation, expected_batch_size):
     config = TrainingArguments(micro_batch_size=2, gradient_accumulation_steps=accumulation)

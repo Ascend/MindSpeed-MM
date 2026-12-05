@@ -73,6 +73,26 @@ class TestBuildLossFuncErrorHandling:
             )
 
 
+class TestBuildLossFuncCce:
+    device = torch.device(get_device_type())
+
+    def test_store_logits_is_forwarded(self):
+        labels = torch.randint(0, 1000, (2, 8), device=self.device)
+        hidden_states = torch.randn(2, 8, 128, device=self.device)
+        head_weight = torch.randn(1000, 128, device=self.device)
+        loss_func = build_loss_func(
+            loss_type="default",
+            vocab_tile_size=1024,
+            store_logits=True,
+        )
+
+        with patch("mindspeed_mm.fsdp.loss.loss_func.chunk_loss_cce_fused") as mock_cce:
+            mock_cce.return_value = torch.tensor(1.0, device=self.device)
+            loss_func(hidden_states, head_weight, None, labels)
+
+        assert mock_cce.call_args.kwargs["store_logits"] is True
+
+
 class TestBuildLossFuncConsistency:
     """
     Test consistency between chunk and non-chunk loss results

@@ -197,6 +197,12 @@ class ChunkLossPlanConfig(BaseArguments):
         default=4096,
         metadata={"help": "Vocab tile size for CCE loss"},
     )
+    store_logits: bool = field(
+        default=False,
+        metadata={"help": "Save full logits in the hidden dtype for CCE backward instead of "
+                          "recomputing them. Trades N*V*element_size bytes of device memory "
+                          "for one fewer N*V*H matmul."},
+    )
 
 
 class LossArguments(BaseArguments):
@@ -395,13 +401,15 @@ class FeatureArguments(BaseArguments):
                 plan.chunk_size = None
             if plan.vocab_tile_size is not None:
                 plan.vocab_tile_size = None
+            plan.store_logits = False
             return self
 
         # enabled: impl-specific normalization
         if impl == "legacy":
             if plan.chunk_size is None:
                 plan.chunk_size = 1024
-        if impl != "cce" and plan.vocab_tile_size is not None:
-            # vocab tile only applies to cce
+        if impl != "cce":
+            # vocab tile and logit retention only apply to cce
             plan.vocab_tile_size = None
+            plan.store_logits = False
         return self

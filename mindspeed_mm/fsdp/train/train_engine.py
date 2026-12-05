@@ -168,6 +168,8 @@ class TrainEngine:
         plan = args.features.chunkloss_plan
         chunk_size = plan.chunk_size
         vocab_tile_size = plan.vocab_tile_size
+        store_logits = plan.store_logits
+
         if args.features.enable_dynamic_chunk_loss:
             batch_data['total_chunk_size'] = plan.total_chunk_size
         if is_raw:
@@ -177,11 +179,18 @@ class TrainEngine:
                 "default",
                 chunk_size=chunk_size if mtp_chunk else None,
                 vocab_tile_size=vocab_tile_size if mtp_chunk else None,
+                store_logits=store_logits,
                 is_mtp=True,
                 **batch_data,
             )
             return
-        loss_func = build_loss_func(args.features.loss_cfg.loss_type, chunk_size=chunk_size, vocab_tile_size=vocab_tile_size, **batch_data)
+        loss_func = build_loss_func(
+            args.features.loss_cfg.loss_type,
+            chunk_size=chunk_size,
+            vocab_tile_size=vocab_tile_size,
+            store_logits=store_logits,
+            **batch_data,
+        )
 
         model.loss_function = loss_func
 
@@ -190,6 +199,7 @@ class TrainEngine:
                 args.features.loss_cfg.loss_type,
                 chunk_size=chunk_size,
                 vocab_tile_size=vocab_tile_size,
+                store_logits=store_logits,
                 is_mtp=True,
                 **batch_data,
             )
