@@ -1,5 +1,6 @@
 # Copyright 2025 Huawei Technologies Co., Ltd.
 # Copyright 2025 The Qwen team, Alibaba Group and the HuggingFace Inc. team. All rights reserved.
+# Copyright 2025 The Qwen Team and The HuggingFace Inc. team. All rights reserved.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -32,6 +33,13 @@ IMPL_TRITON = "triton"
 _LIGHTNING_OPS = None
 _METADATA_CACHE: dict[tuple, tuple[torch.Tensor, torch.Tensor]] = {}
 _WEIGHT_CACHE: dict[tuple, torch.Tensor] = {}
+
+
+def rotate_half(x):
+    """Rotates half the hidden dims of the input."""
+    x1 = x[..., : x.shape[-1] // 2]
+    x2 = x[..., x.shape[-1] // 2 :]
+    return torch.cat((-x2, x1), dim=-1)
 
 
 # Adapted from transformers.models.glm.modular_glm.apply_rotary_pos_emb
