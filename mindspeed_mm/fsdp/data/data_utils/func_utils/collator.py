@@ -49,6 +49,40 @@ def postprocess_position_ids(new_postion_ids, packed_postion_ids):
     return torch.stack(result).transpose(0, 1)
 
 
+def reject_multi_row_packed_batch(features: Sequence[Dict[str, Any]]) -> None:
+    r"""Reject packed micro-batches with more than one row (micro_batch_size > 1).
+
+    A packed row concatenates several independent sequences and therefore carries
+    per-row ``position_ids`` that restart at every sub-sequence, plus its own
+    ``cu_seqlens``. Rows in one batch differ in length, and the base
+    ``DataCollatorForSeq2Seq`` forwards unknown fields to ``tokenizer.pad``, which
+    pads only the tokenizer's model inputs and fails on ragged custom fields
+    (``ValueError: Unable to create tensor``).
+
+    Keeping one row per micro-batch is the supported layout; the equivalent way to
+    raise the number of sequences per optimizer step is a larger ``cutoff_len``
+    (with the same micro batch size of 1), which needs the preprocessing products
+    to be regenerated.
+
+    Batches that mix packed and unpacked rows are left to the existing
+    "cannot be mixed" check in ``__call__``; this helper only fires when every
+    row is packed.
+    """
+    if len(features) < 2:
+        return
+    packed = all(
+        "position_ids" in feature or "cu_seqlens" in feature for feature in features
+    )
+    if not packed:
+        return
+    raise ValueError(
+        "Packed data requires micro_batch_size == 1: a batch of packed rows carries "
+        "per-row position_ids/cu_seqlens of different lengths, which the base collator "
+        "cannot pad. Keep micro_batch_size at 1, or raise cutoff_len (regenerating the "
+        "preprocessing products) to keep the same number of sequences per step."
+    )
+
+
 def _has_modal_content(value: Any) -> bool:
     if value is None:
         return False
@@ -90,6 +124,10 @@ class MultiModalDataCollatorForSeq2Seq(DataCollatorForSeq2Seq):
             self.get_rope_func = None
 
     def __call__(self, features: list[dict[str, Any]]) -> dict[str, "torch.Tensor"]:
+        # Fail fast before any tokenizer / media work: packed batches hold one row
+        # per micro-batch (see the helper docstring).
+        reject_multi_row_packed_batch(features)
+
         if self.text_only:
             text_features = []
             for source_feature in features:
