@@ -36,6 +36,7 @@ features/parallel/sequence_parallel
 features/memory/async_activation_offload
 features/memory/online_data_balance
 features/parallel/tensor_parallel
+features/optimization/fsdp2_mtp_adapter
 ```
 
 ```{toctree}

@@ -439,7 +439,7 @@ model:
 
 其余字段使用默认值：`decoder_layers`、`embed_tokens`、`final_norm` 分别为 `language_model.model` 下的 `layers`、`embed_tokens`、`norm`，`lm_head` 为 `language_model.lm_head`，`share_decoder` 为 `true`。
 
-两份示例的 `parallel.fsdp_plan.apply_modules` 末尾已包含 `mtp`。开启 ChunkLoss 时，`features.chunkloss_plan.apply_module` 应为 `language_model.lm_head`。字段完整说明见 [FSDP2 通用 MTP 接入指南](../../docs/fsdp2_mtp_adapter.md)。
+两份示例的 `parallel.fsdp_plan.apply_modules` 末尾已包含 `mtp`。开启 ChunkLoss 时，`features.chunkloss_plan.apply_module` 应为 `language_model.lm_head`。字段完整说明见 [Multi-Token Prediction (MTP)](../../docs/zh/features/optimization/fsdp2_mtp_adapter.md)。
 
 <a id="jump4"></a>
 

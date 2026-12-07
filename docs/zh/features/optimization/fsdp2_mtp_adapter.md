@@ -1,8 +1,8 @@
-# FSDP2 通用 MTP 接入指南
+# Multi-Token Prediction (MTP)
 
 MTP（Multi-Token Prediction，多 token 预测）在训练时让模型除了预测下一个 token，还额外预测更后面的 token，并把这部分损失加到总损失里。
 
-“通用 MTP”指不修改模型代码，只在 YAML 中加几行配置，由框架在训练开始前给模型挂上 MTP 模块。本文介绍如何给一个新模型开启通用 MTP。
+MindSpeed-MM 的 FSDP2 后端提供通用 MTP 适配器。对于满足接入条件且没有自带 MTP 的模型，可以通过 YAML 配置启用 MTP。框架会在训练开始前挂载 MTP 模块，无需修改模型代码。
 
 > 当设置 `mtp_num_layers > 0` 时，若模型自身不含 `mtp` 子模块，框架会自动挂载通用 MTP；若模型代码里已经自带 MTP（模型有 `mtp` 子模块），框架会直接使用模型自带的实现——此时请按该模型的说明配置，不要配置本文第 3 节的 `mtp_adapter`，否则启动时会报错。
 
@@ -138,7 +138,7 @@ model:
 
 `layer_index` 只影响新层的实例化，不会复制主干对应层的权重。
 
-完整示例（混合注意力 + 跨层残差状态的模型，使用 `PlainResidualDecoder` 和 `mrope`）见 [Kimi-K3 通用 MTP 配置](../examples/kimi_k3/README.md#5-通用-mtp-配置)。
+完整示例（混合注意力 + 跨层残差状态的模型，使用 `PlainResidualDecoder` 和 `mrope`）见 [Kimi-K3 通用 MTP 配置](https://gitcode.com/Ascend/MindSpeed-MM/blob/master/examples/kimi_k3/README.md#5-通用-mtp-配置)。
 
 ### 3.3 Attention Mask 格式不匹配
 

@@ -15,6 +15,7 @@
 - [优化特性]()
   - [Chunk Loss](../features/optimization/chunkloss.md)
   - [VLM Model Loss Calculate Type](../features/optimization/vlm_model_loss_calculate_type.md)
+  - [Multi-Token Prediction (MTP)](../features/optimization/fsdp2_mtp_adapter.md)
 - [训练模式]()
   - [LoRA微调（基于Megatron训练后端）](../features/training_mode/lora_finetune.md)
   - [LoRA微调（基于FSDP2训练后端）](../features/training_mode/lora_finetune_fsdp2.md)     
