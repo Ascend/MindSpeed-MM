@@ -28,6 +28,7 @@ import torch
 from PIL import Image
 from PIL.Image import Image as ImageObject
 from packaging import version
+from packaging.version import Version
 from typing_extensions import override
 
 VIDEO_PLACEHOLDER = os.getenv("VIDEO_PLACEHOLDER", "<video>")
