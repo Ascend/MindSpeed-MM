@@ -67,15 +67,16 @@ class RoPE3D(nn.Module):
         self.cache = {}
 
     def get_cos_sin(self, dim, seq_len, device, dtype, interpolation_scale=1):
-        if (dim, seq_len, device, dtype) not in self.cache:
+        cache_key = (dim, seq_len, device, dtype, interpolation_scale)
+        if cache_key not in self.cache:
             inv_freq = 1.0 / (self.base ** (torch.arange(0, dim, 2).float().to(device) / dim))
             t = torch.arange(seq_len, device=device, dtype=inv_freq.dtype) / interpolation_scale
             freqs = torch.einsum("i,j->ij", t, inv_freq).to(dtype)
             freqs = torch.cat((freqs, freqs), dim=-1)
             cos = freqs.cos()  # (Seq, Dim)
             sin = freqs.sin()
-            self.cache[dim, seq_len, device, dtype] = (cos, sin)
-        return self.cache[dim, seq_len, device, dtype]
+            self.cache[cache_key] = (cos, sin)
+        return self.cache[cache_key]
 
     @staticmethod
     def rotate_half(x):

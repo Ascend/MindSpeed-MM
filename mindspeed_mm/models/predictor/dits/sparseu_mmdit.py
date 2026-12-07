@@ -903,15 +903,16 @@ class RoPE3D(torch.nn.Module):
         self.cache = {}
 
     def get_cos_sin(self, D, seq_start, seq_end, device, interpolation_scale=1):
-        if (D, seq_start, seq_start, seq_end) not in self.cache:
+        cache_key = (D, seq_start, seq_end, device, interpolation_scale)
+        if cache_key not in self.cache:
             inv_freq = 1.0 / (self.base ** (torch.arange(0, D, 2).float().to(device) / D))
             t = torch.arange(seq_start, seq_end, device=device, dtype=torch.float32) / interpolation_scale
             freqs = torch.einsum("i,j->ij", t, inv_freq)
             freqs = torch.cat((freqs, freqs), dim=-1)
             cos = freqs.cos()  # (Seq, Dim)
             sin = freqs.sin()
-            self.cache[D, seq_start, seq_start, seq_end] = (cos, sin)
-        return self.cache[D, seq_start, seq_start, seq_end]
+            self.cache[cache_key] = (cos, sin)
+        return self.cache[cache_key]
 
     def forward(self, dim, positions, device):
         """

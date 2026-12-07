@@ -759,13 +759,14 @@ class RoPE3DSORA(nn.Module):
 
     def get_freq(self, seq_len, pos1d, device, interpolation_scale=1):
         freqs = None
-        if (self.dim, seq_len, device) not in self.cache:
+        cache_key = (self.dim, seq_len, device, interpolation_scale)
+        if cache_key not in self.cache:
             inv_freq = 1.0 / (self.base ** (torch.arange(0, self.dim, 2).float().to(device) / self.dim))
             t = torch.arange(seq_len, device=device, dtype=inv_freq.dtype) / interpolation_scale
             freqs = torch.einsum("i,j->ij", t, inv_freq)
             freqs = torch.cat((freqs, freqs), dim=-1)  # (Seq, Dim)
-            self.cache[self.dim, seq_len, device] = freqs
-        freqs = self.cache[self.dim, seq_len, device]
+            self.cache[cache_key] = freqs
+        freqs = self.cache[cache_key]
         return F.embedding(pos1d, freqs)[:, :, None, :]  # s, b, 1, d
 
     @staticmethod
