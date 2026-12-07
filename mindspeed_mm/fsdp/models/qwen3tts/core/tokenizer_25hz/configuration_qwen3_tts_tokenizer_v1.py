@@ -79,17 +79,17 @@ class Qwen3TTSTokenizerV1DecoderDiTConfig(PretrainedConfig):
             rope_theta=10000.0,
             max_position_embeddings=32768,
             block_size=24,
-            look_ahead_layers=[10],
-            look_backward_layers=[0, 20],
+            look_ahead_layers=None,
+            look_backward_layers=None,
             repeats=2,
             num_embeds=8193,
             mel_dim=80,
             dropout=0.1,
             enc_emb_dim=192,
             enc_dim=128,
-            enc_channels=[256, 256, 256, 256, 768],
-            enc_kernel_sizes=[5, 3, 3, 3, 1],
-            enc_dilations=[1, 2, 3, 4, 1],
+            enc_channels=None,
+            enc_kernel_sizes=None,
+            enc_dilations=None,
             enc_attention_channels=64,
             enc_res2net_scale=2,
             enc_se_channels=64,
@@ -104,17 +104,17 @@ class Qwen3TTSTokenizerV1DecoderDiTConfig(PretrainedConfig):
         self.rope_theta = rope_theta
         self.max_position_embeddings = max_position_embeddings
         self.block_size = block_size
-        self.look_ahead_layers = look_ahead_layers
-        self.look_backward_layers = look_backward_layers
+        self.look_ahead_layers = [10] if look_ahead_layers is None else look_ahead_layers
+        self.look_backward_layers = [0, 20] if look_backward_layers is None else look_backward_layers
         self.repeats = repeats
         self.num_embeds = num_embeds
         self.mel_dim = mel_dim
         self.dropout = dropout
         self.enc_emb_dim = enc_emb_dim
         self.enc_dim = enc_dim
-        self.enc_channels = enc_channels
-        self.enc_kernel_sizes = enc_kernel_sizes
-        self.enc_dilations = enc_dilations
+        self.enc_channels = [256, 256, 256, 256, 768] if enc_channels is None else enc_channels
+        self.enc_kernel_sizes = [5, 3, 3, 3, 1] if enc_kernel_sizes is None else enc_kernel_sizes
+        self.enc_dilations = [1, 2, 3, 4, 1] if enc_dilations is None else enc_dilations
         self.enc_attention_channels = enc_attention_channels
         self.enc_res2net_scale = enc_res2net_scale
         self.enc_se_channels = enc_se_channels
@@ -147,18 +147,18 @@ class Qwen3TTSTokenizerV1DecoderBigVGANConfig(PretrainedConfig):
             self,
             mel_dim=80,
             upsample_initial_channel=1536,
-            resblock_kernel_sizes=[3, 7, 11],
-            resblock_dilation_sizes=[[1, 3, 5], [1, 3, 5], [1, 3, 5]],
-            upsample_rates=[5, 3, 2, 2, 2, 2],
-            upsample_kernel_sizes=[11, 7, 4, 4, 4, 4],
+            resblock_kernel_sizes=None,
+            resblock_dilation_sizes=None,
+            upsample_rates=None,
+            upsample_kernel_sizes=None,
             **kwargs,
     ):
         self.mel_dim = mel_dim
         self.upsample_initial_channel = upsample_initial_channel
-        self.resblock_kernel_sizes = resblock_kernel_sizes
-        self.resblock_dilation_sizes = resblock_dilation_sizes
-        self.upsample_rates = upsample_rates
-        self.upsample_kernel_sizes = upsample_kernel_sizes
+        self.resblock_kernel_sizes = [3, 7, 11] if resblock_kernel_sizes is None else resblock_kernel_sizes
+        self.resblock_dilation_sizes = [[1, 3, 5], [1, 3, 5], [1, 3, 5]] if resblock_dilation_sizes is None else resblock_dilation_sizes
+        self.upsample_rates = [5, 3, 2, 2, 2, 2] if upsample_rates is None else upsample_rates
+        self.upsample_kernel_sizes = [11, 7, 4, 4, 4, 4] if upsample_kernel_sizes is None else upsample_kernel_sizes
         super().__init__(**kwargs)
 
 
