@@ -33,7 +33,7 @@ There are two solutions for data load balancing:
 
 ### Data Bucketing for Qwen2VL
 
-In `examples/qwen2vl/data_2b.json`, set `sampler_type` under `dataloader_param` to `BucketBatchSampler`, and configure `priority_mode`:
+In `examples/qwen2vl/data_2b.json`, set `sampler_type` under `dataloader_param` to `BucketBatchSampler`, and configure `priority_mode`.
 
 ```json
 "dataloader_param": {

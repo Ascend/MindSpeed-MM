@@ -52,7 +52,7 @@ tools:
       analyse_flag: true
 ```
 
-The example collects one step after warm-up: the number of active steps is `end_step - start_step`, so training must run long enough. Select a stable interval and avoid operations such as initialization and checkpointing. When investigating cross-rank waiting, select the relevant ranks. `ranks: [-1]` means all ranks, but collection overhead and data volume increase as well. Enable the corresponding options only when call stacks or shape information are needed.
+Example of collecting one step after warm-up: the number of active steps is `end_step - start_step`, and the training must run long enough. Choose a stable interval and avoid operations such as initialization and checkpointing. When investigating cross-device waiting, select the relevant ranks; `ranks: [-1]` means all ranks, but the collection overhead and data volume also increase. Enable the corresponding options only when call stack or shape information is needed.
 
 `with_memory` collects operator memory information, whereas `tools.memory_profile` generates allocation history snapshots, whose usage is described in [Memory Tuning](memory_tuning.md). In FSDP2, if online analysis is disabled, run `python mindspeed_mm/fsdp/tools/profiler.py --profiler-path ./profiling`; before multi-node analysis, aggregate the collection results of all machines.
 
@@ -83,7 +83,7 @@ During large-scale cluster training, slow/fast ranks (some ranks being significa
 
 When locating the issue from the communication timeline, first distinguish whether the elapsed time is **actual communication transfer** or **synchronization waiting**: if communication operators such as AllGather/ReduceScatter contain a long `notify_wait`, it indicates that this rank is already ready and is waiting for a slower rank. The root cause is usually on the slow rank (abnormal Free caused by dispatch or memory defragmentation) rather than on this rank. Adjusting the communication prefetch on this rank is unlikely to help; instead, the dispatch or memory defragmentation issue on the slow rank should be investigated and eliminated first.
 
-In addition, **memory defragmentation** is also a common cause of prolonged Free. When memory usage is too high, the allocator must first defragment existing memory and consolidate a contiguous block before completing the allocation. This process is costly and appears on the timeline as a noticeable and prolonged Free, significantly slowing down training. During troubleshooting, it is recommended to enable memory collection together with profiling (under FSDP2, set `enable: true` in the `tools.memory_profile` section of the YAML). If the overall memory usage shows obvious rises and falls (sudden spikes and drops), it usually indicates that memory defragmentation has been triggered. Since defragmentation has a significant impact on performance, memory usage should be reduced, for example by lowering the sequence length or increasing the number of ranks.
+In addition, **memory defragmentation** is also a common cause of long Free. When the memory usage is too high, the allocator needs to first consolidate the existing memory fragments into a contiguous space before the allocation can complete. This process is expensive and appears on the timeline as an obvious and relatively long Free, significantly slowing down training. When investigating, it is recommended to also enable memory collection while profiling (under FSDP2, set `enable: true` in the `tools.memory_profile` section of the YAML). If an obvious rise and fall (sudden increase and decrease) in the overall memory usage is observed, memory defragmentation is usually triggered. Because defragmentation greatly affects performance, efforts should be made to reduce memory usage, for example, by reducing the sequence length or increasing the number of devices.
 
 #### MFU Decomposition Analysis
 
@@ -108,11 +108,11 @@ The following framework features are supported by both FSDP2 and Mcore:
 
 #### Memory Optimization
 
-Recomputation trades additional computation for memory; [Async Activation Offload](../../features/memory/async_activation_offload.md) offloads activations to the host; [ChunkLoss](../../features/optimization/chunkloss.md) computes the loss in chunks. For the applicable models, configurations, and costs, see the document of each feature.
+Recomputation trades additional computation for memory; [asynchronous activation offloading](../../features/memory/async_activation_offload.md) offloads activation values to the host; [ChunkLoss](../../features/optimization/chunkloss.md) computes the loss in chunks. For the applicable models, configurations, and costs, see the document of each feature.
 
 #### Fused Operator
 
-Multiple consecutive small operators are fused into a single large operator (such as RotaryMul, RmsNorm, and SwiGlu) to reduce kernel launch overhead and memory bandwidth consumption. The use of fused operators is automatically applied by the framework, requiring no manual configuration by users.
+Fuse multiple consecutive small operators into a single large operator (such as RotaryMul, RMSNorm, and SwiGLU) to reduce kernel launch overhead and memory bandwidth consumption. Fused operators are applied automatically by the framework and do not require manual configuration by users.
 
 #### CPU Core Binding
 

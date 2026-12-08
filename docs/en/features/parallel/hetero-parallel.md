@@ -16,17 +16,17 @@ With the development of AI technologies, multimodal models (such as image-text a
 
 ## 2. Overview
 
-Hetero Parallel is a heterogeneous parallel technique for multimodal models in MindSpeed MM. It allows different modules of a model (such as the image encoder, audio encoder, and text decoder) to use different parallel configurations (for example, DP/TP/CP/SP/PP), so that compute resources can be used more flexibly and performance can be optimized.
+Hetero Parallel is a heterogeneous parallel technique for multimodal models in MindSpeed-MM. It allows different modules of a model (such as the image encoder, audio encoder, and text decoder) to use different parallel configurations (for example, DP/TP/CP/SP/PP), so that compute resources can be used more flexibly and performance can be optimized.
 
 Note: no scenario has been identified so far in which an encoder uses independent PP, so PP is not supported for the encoder part yet.
 
-<!-- The current deployment scheme is fully co-located heterogeneous parallelism:
+The current deployment scheme is fully co-located heterogeneous parallelism:
 
-<img src="../../../../sources/images/features/hetero-parallel/fully_colocated_deployment_en.png" alt="Fully co-located deployment" width="50%">
+![Fully co-located deployment](../../../../sources/images/features/hetero-parallel/shared_deployment_en.png)
 
 Support for partially co-located heterogeneous parallelism is planned in the future.
 
-<img src="../../../../sources/images/features/hetero-parallel/partially_colocated_deployment_en.png" alt="Partially co-located deployment" width="50%"> -->
+![Partially co-located deployment](../../../../sources/images/features/hetero-parallel/partial_shared_deployment_en.png)
 
 ## 3. Core Design
 
@@ -50,7 +50,7 @@ Main functions:
 
 ### 4.2 Pipeline Parallel Patch: `hetero_pipeline_patches.py`
 
-Path: `MindSpeed-MM/mindspeed_mm/patchs/hetero_pipeline_patches.py`
+Path: `MindSpeed-MM/mindspeed_mm/patches/hetero_pipeline_patches.py`
 
 Main functions:
 
@@ -70,9 +70,9 @@ Main functions:
 
 ## 5. Core Functionality Implementation
 
-<!-- The following figure shows how the feature works:
+The following figure shows how the feature works:
 
-<img src="../../../../sources/images/features/hetero-parallel/overall_workflow_en.png" alt="Overall workflow" width="50%"> -->
+![Overall workflow](../../../../sources/images/features/hetero-parallel/workflow_en.png)
 
 1. **Parallel initialization**: parse the model configuration and create an independent parallel state snapshot for each module
 2. **Model initialization**: create the multimodal model and register the module forward hooks
@@ -265,10 +265,10 @@ How to enable:
 
 ## 7. Technical Advantages
 
-1. **Optimized resource utilization**: select the optimal parallel strategy based on the computational characteristics of different modules
-2. **Flexible scalability**: support adding independent parallel configurations for new modules
-3. **Performance improvement**: improve the training efficiency of multimodal models through heterogeneous parallelism and pipeline optimization
-4. **Good compatibility**: integrate seamlessly with existing parallel frameworks and are easy to use
+1. **Optimized resource utilization**: select the optimal parallel strategy based on the computational characteristics of different modules.
+2. **Flexible scalability**: support adding independent parallel configurations for new modules.
+3. **Performance improvement**: improve the training efficiency of multimodal models through heterogeneous parallelism and pipeline optimization.
+4. **Good compatibility**: integrate seamlessly with existing parallel frameworks and is easy to use.
 5. **Scenario gain**: in typical scenarios, the feature delivers an end-to-end performance gain of more than 20% on the Qwen2.5omni model (compared with a uniform parallel strategy for the entire network).
 
 ## 8. Application Scenarios

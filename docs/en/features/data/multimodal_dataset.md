@@ -37,26 +37,26 @@ Assuming you want to train two datasets (dataset1 and dataset2), modify `basic_p
 
 ## Data Module Addition Process
 
-1.mindspeed_mm/data/data_utils/multimodal_image_video_preprocess.py
+1. `mindspeed_mm/data/data_utils/multimodal_image_video_preprocess.py`
 
-Add the image and video preprocessing logic for the corresponding model.
+    Add the image and video preprocessing logic for the corresponding model.
 
-2.mindspeed_mm/data/datasets/multimodal_dataset.py
+2. `mindspeed_mm/data/datasets/multimodal_dataset.py`
 
-When `get_item` is called, the returned dictionary is initialized via `_init_return_dict`. Before returning, excess keys are filtered out using `_filter_return_dict_keys`. If you need to return other keys, you must add them additionally in the `_init_return_dict` method.
+    When `get_item` is called, the returned dictionary is initialized via `_init_return_dict`. Before returning, excess keys are filtered out using `_filter_return_dict_keys`. If you need to return other keys, you must add them additionally in the `_init_return_dict` method.
 
-```shell
-def _init_return_dict():
-    return {
-        "pixel_values": None,
-        "image_flags": None,
-        "input_ids": None,
-        "labels": None,
-        "attention_mask": None,
-        ...
-    }
-```
+    ```python
+    def _init_return_dict():
+        return {
+            "pixel_values": None,
+            "image_flags": None,
+            "input_ids": None,
+            "labels": None,
+            "attention_mask": None,
+            ...
+        }
+    ```
 
-3.mindspeed_mm/data/data_utils/utils.py
+3. `mindspeed_mm/data/data_utils/utils.py`
 
-Add the preprocessing method for the corresponding model.
+    Add the preprocessing method for the corresponding model.

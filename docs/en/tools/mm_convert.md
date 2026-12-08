@@ -32,9 +32,9 @@ Subcommands:
 
 ```
 
-The available subcommands include `Qwen2VLConverter` and `InternVLConverter`.
+Available subcommands include `Qwen2VLConverter` and `InternVLConverter`.
 
-Running the `help` command for Qwen2VLConverter shows:
+Continuing to run `help` on the `Qwen2VLConverter` command shows the following:
 
 ```bash
 [root@node-xx-xx MindSpeed-MM]# mm-convert  Qwen2VLConverter -h
@@ -44,9 +44,9 @@ subcommands:
   For more details of each subcommand, add it as an argument followed by --help.
 
   Available subcommands:
-    hf_to_mm            Convert huggingface model weights to mindspeed-mm model weights
-    mm_to_hf            Convert mindspeed-mm model weights to huggingface model weights
-    resplit             Re-shard mindspeed-mm model weights
+    hf_to_mm            Convert Hugging Face model weights to mindspeed-mm model weights
+    mm_to_hf            Convert MindSpeed MM model weights to huggingface model weights
+    resplit             Re-shard MindSpeed MM model weights
 
 ```
 
@@ -56,11 +56,11 @@ Continue to run `help` on the subcommand `hf_to_mm` to view the specific paramet
 mm-convert  Qwen2VLConverter hf_to_mm -h
 ```
 
-# Parameter Passing Methods
+## Parameter Passing Methods
 
 Three parameter passing methods are supported.
 
-## Command-Line Arguments
+### Command-Line Arguments
 
 ```bash
 mm-convert  Qwen2VLConverter hf_to_mm \
@@ -74,7 +74,7 @@ mm-convert  Qwen2VLConverter hf_to_mm \
 > The parallelism configuration used for conversion (`tp_size`, `llm_pp_layers`/`vit_pp_layers`) must be consistent with the training script; otherwise, the generated weight directory names and sharding will not match, which causes loading failures.
 > For example, the weight directory only includes the stage suffix (e.g., `mp_rank_00_000`) when PP > 1. When PP = 1, the directory is `mp_rank_00`, and `llm_pp_layers` should be configured as a single segment (e.g., [[28]]).
 
-## YAML File
+### YAML File
 
 1. A basic version of the YAML configuration file can be generated automatically, and then the necessary configurations can be modified manually.
 
@@ -82,7 +82,7 @@ mm-convert  Qwen2VLConverter hf_to_mm \
       mm-convert  Qwen2VLConverter hf_to_mm --print_config=comments > hf_to_mm.yaml
      ```
 
-     The following configuration file is generated.
+     The following configuration file will be generated:
 
      ```yaml
      # Convert Hugging Face weights to MindSpeed MM weights
@@ -148,7 +148,7 @@ mm-convert  Qwen2VLConverter hf_to_mm \
      mm-convert  Qwen2VLConverter hf_to_mm --config hf_to_mm.yaml
      ```
 
-## Environment Variables
+### Environment Variables
 
 1. The environment variable mode is disabled by default. To enable it, configure as follows.
 
@@ -178,7 +178,7 @@ mm-convert  Qwen2VLConverter hf_to_mm \
      mm-convert  Qwen2VLConverter hf_to_mm
      ```
 
-# Notes on Weight Conversion
+## Notes on Weight Conversion
 
 If an error occurs during weight conversion, please download the latest weights from websites such as Hugging Face and reconvert them. If the issue persists, please submit an issue, and we will address it promptly.
 

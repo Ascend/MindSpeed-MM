@@ -34,10 +34,6 @@ Enabling method: enable CP > 1 and modify the following JSON configuration keys 
 | `FPDT_chunk_number` | int | `None` | Number of chunks. Ensure that per_gpu_seq_len is divisible by it; this is mandatory when FPDT is enabled, and the default (`None`) causes an error during FPDTFlashAttention initialization |
 | `FPDT_with_offload` | bool | `false` | Whether to enable the offload feature |
 
-### Example Script
-
-See `examples/wan2.1/1.3b/t2v/pretrain.sh` (for the feature configuration keys, see the `predictor` section of `examples/wan2.1/1.3b/t2v/pretrain_model.json`; in the example, `FPDT` defaults to `false`, and must be set to `true`).
-
 ## Notes
 
 ### Known Constraints

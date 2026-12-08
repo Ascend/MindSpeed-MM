@@ -282,4 +282,4 @@ In the actual inference flow, you can select the corresponding adapter by settin
 
 ## Notes
 
-This inference flow is only intended for effect validation and result comparison during the model training stage and has not been performance-optimized for online deployment scenarios. If your business scenario requires performance acceleration, it is recommended to use a professional inference acceleration library and the corresponding optimization components for deployment.
+1. This inference flow is only intended for effect validation and result comparison during the model training stage and has not been performance-optimized for online deployment scenarios. If your business scenario requires performance acceleration, it is recommended to use a professional inference acceleration library and the corresponding optimization components for deployment.

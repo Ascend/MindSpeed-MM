@@ -1,4 +1,4 @@
-# Grad Norm Overlap (Gradient Norm Masking)
+# Grad Norm Overlap
 
 ## Applicable Backends
 

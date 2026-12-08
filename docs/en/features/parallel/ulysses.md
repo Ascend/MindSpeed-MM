@@ -1,6 +1,6 @@
 # Ulysses
 
-Ulysses is a solution for long-sequence model training proposed by DeepSpeed. See [deepspeed-ulysses](https://github.com/deepspeedai/DeepSpeed/tree/master/blogs/deepspeed-ulysses) for more details.
+Ulysses is a solution for long-sequence model training proposed by DeepSpeed. Read the official blog [deepspeed-ulysses](https://github.com/deepspeedai/DeepSpeed/tree/master/blogs/deepspeed-ulysses) for details.
 
 Its core approach is as follows:
 
@@ -8,7 +8,7 @@ Its core approach is as follows:
 - Before computing Attention, use All-To-All communication to aggregate Query, Key, and Value so that each device has the full sequence length, while each device processes only part of the attention heads so that Attention is computed in parallel;
 - Finally, use All-To-All to collect the results along the attention heads and repartition them along the sequence dimension
 
-<div align="center"><img src="../../../../sources/images/features/cp/ulysses.png" width="800px"></div>
+![ulysses](../../../../sources/images/features/cp/ulysses.png)
 
 ## How to Use
 
@@ -111,9 +111,9 @@ Its core approach is as follows:
 
 <div style="height: 40px;"></div>
 
-> **Note**
+> [!NOTE]
 >
-> `num-attention-heads` must be divisible by `tensor-model-parallel-size` * `context-parallel-size`.
+> `num-attention-heads` must be divisible by `tensor-model-parallel-size * context-parallel-size`.
 >
 > - `num-attention-heads` indicates the number of attention heads.
 > - `tensor-model-parallel-size` indicates the tensor parallelism scale.

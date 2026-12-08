@@ -82,8 +82,6 @@ python mindspeed_mm/tools/profiler.py --profiler-path ./npu_profiling
 python mindspeed_mm/tools/profiler.py --mm-tool mindspeed_mm/tools/tools.json --export-type text --export-type db
 ```
 
-:::
-
 This command parses all profiling data in the specified path. See [Offline Parsing](https://www.hiascend.com/document/detail/en/canncommercial/850/devaids/Profiling/atlasprofiling_16_0034.html).
 
 For scenarios with large profiling files, such as long sequences, very large models, and reinforcement learning, offline parsing saves resources during training.
@@ -120,7 +118,7 @@ For the `profiler_config.json` configuration, see [Collecting and Parsing Profil
     "memory_profile": {
         "enable": false,                           // Whether to enable memory collection
         "start_step": 0,                           // Step at which recording starts. The start point of training steps; 0 represents the initialization process
-        "end_step": 2,                             // Step at which recording ends. The value is the start point of training steps; 0 represents the initialization process
+        "end_step": 2,                             // Step at which recording ends. The end point of training steps; 0 represents the initialization process
         "save_path": "./memory_snapshot",          // Save path of the snapshot files
         "dump_ranks": [0],                         // List of ranks for snapshot recording, starting from 0
         "stacks": "all",                           // Stack information recording. Options: python/all

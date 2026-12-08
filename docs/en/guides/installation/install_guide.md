@@ -21,9 +21,9 @@
 >
 > In the table, "√" indicates that the product is supported, and "x" indicates that the product is not supported.
 
-- For the operating systems supported by each hardware product in physical machine deployment scenarios<!--, see the [Compatibility Query Assistant](<https://www.hiascend.com/document/detail/en/CANNCommunityEdition/920/softwareinst/instg/instg_0101.html?OS=openEuler&InstallType=netyum>)-->.
+- For the operating systems supported by each hardware product in physical machine deployment scenarios, see the [Compatibility Query Assistant](https://www.hiascend.com/hardware/compatibility).
 
-- For the operating systems supported by each hardware product in virtual machine and container deployment scenarios, see the "[Operating System Compatibility](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/900/softwareinst/instg/instg_0101.html?OS=openEuler&InstallType=netyum)" section in *CANN Software Installation*.
+- For the operating systems supported by each hardware product in virtual machine and container deployment scenarios, see the "[Operating System Compatibility Description](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/920/softwareinst/instg/instg_0101.html?OS=openEuler&InstallType=netyum)" section in *CANN Software Installation*.
 
 ## Installation Preparations
 
@@ -49,31 +49,31 @@ chmod +x Ascend-hdk-<chip_type>-npu-firmware_<version>.run
 
 > [!NOTE]
 >
-> - Before using an image, confirm the machine model. The latest images support only the AArch64 architecture. Run the uname -a command to check whether the current environment meets the requirements.
-> - The matching images have CANN 9.2.0 and the TorchNPU 26.2.0 plug-in preinstalled. Select one as required.
+> - Before using an image, confirm the machine model. Run the `uname -a` command to check whether the current environment meets the requirements.
+> - The matching image has CANN 9.2.1 and the TorchNPU 26.2.0 plugin preinstalled. Select them as required.
 > - If the current environment is incompatible with the provided images, use [Method 2: Installation from Source](#method-2-installation-from-source).
-> - New images will be released for the master branch later. If you need to build a custom image, see [Image Overview](../../../../docker/OVERVIEW.md).
+> - If you need to build a custom image, see [Image Overview](../../../../docker/OVERVIEW.md).
 
 1. Pull an image.
 
-   The latest images match the [MindSpeed MM 26.2.0 branch](https://gitcode.com/Ascend/MindSpeed-MM/tree/26.2.0). This image will be available soon. For now, you can use the image for the MindSpeed MM 26.1.0 branch. [Pull the image](https://www.hiascend.com/en/developer/ascendhub/detail/6857f6fc2cfa4a678710a7075426ee5e) as needed.
+   The latest images all match the [MindSpeed MM 26.2.0 branch](https://gitcode.com/Ascend/MindSpeed-MM/tree/26.2.0). [Pull an image](https://www.hiascend.com/developer/ascendhub/detail/6857f6fc2cfa4a678710a7075426ee5e) as needed.
 
    <!-- npu="950" id1 -->
-   - <term>Ascend 950PR&950DT products</term>: v26.1.0-cann9.1.0-torch_npu2.7.1.post8-950-openeuler24.03-py3.11
+   - <term>Ascend 950PR&950DT products</term>: v26.2.0-cann9.2.1-torch_npu2.10.0.post7-950-openeuler24.03-py3.12
 
-   - <term>Ascend 950PR&950DT products</term>: v26.1.0-cann9.1.0-torch_npu2.7.1.post8-950-ubuntu22.04-py3.11
+   - <term>Ascend 950PR&950DT products</term>: v26.2.0-cann9.2.1-torch_npu2.10.0.post7-950-ubuntu22.04-py3.12
    <!-- end id1 -->
 
    <!-- npu="A3" id2 -->
-   - <term>Atlas A3 training products</term>: v26.1.0-cann9.1.0-torch_npu2.7.1.post8-a3-openeuler24.03-py3.11
+   - <term>Atlas A3 training products</term>: v26.2.0-cann9.2.1-torch_npu2.10.0.post7-a3-openeuler24.03-py3.12
 
-   - <term>Atlas A3 training products</term>: v26.1.0-cann9.1.0-torch_npu2.7.1.post8-a3-ubuntu22.04-py3.11
+   - <term>Atlas A3 training products</term>: v26.2.0-cann9.2.1-torch_npu2.10.0.post7-a3-ubuntu22.04-py3.12
    <!-- end id2 -->
    
    <!-- npu="910b" id3 -->
-   - <term>Atlas A2 training products</term>: v26.1.0-cann9.1.0-torch_npu2.7.1.post8-910b-openeuler24.03-py3.11
+   - <term>Atlas A2 training products</term>: v26.2.0-cann9.2.1-torch_npu2.10.0.post7-910b-openeuler24.03-py3.12
 
-   - <term>Atlas A2 training products</term>: v26.1.0-cann9.1.0-torch_npu2.7.1.post8-910b-ubuntu22.04-py3.11
+   - <term>Atlas A2 training products</term>: v26.2.0-cann9.2.1-torch_npu2.10.0.post7-910b-ubuntu22.04-py3.12
    <!-- end id3 -->
 
    ```bash
@@ -96,7 +96,7 @@ chmod +x Ascend-hdk-<chip_type>-npu-firmware_<version>.run
 
       ```bash
       docker run -it --rm \
-          mindspeed-mm:v26.1.0-cann9.1.0-torch_npu2.7.1.post8-a3-openeuler24.03-py3.11 bash
+          mindspeed-mm:v26.2.0-cann9.2.1-torch_npu2.10.0.post7-a3-openeuler24.03-py3.12 bash
       ```
 
     - Example 2: Run with an NPU device (`/dev/davinci1` as an example)
@@ -114,7 +114,7 @@ chmod +x Ascend-hdk-<chip_type>-npu-firmware_<version>.run
           -v /usr/local/Ascend/driver/lib64/:/usr/local/Ascend/driver/lib64/ \
           -v /usr/local/Ascend/driver/version.info:/usr/local/Ascend/driver/version.info \
           -v /etc/ascend_install.info:/etc/ascend_install.info \
-          mindspeed-mm:v26.1.0-cann9.1.0-torch_npu2.7.1.post8-a3-openeuler24.03-py3.11 bash
+          mindspeed-mm:v26.2.0-cann9.2.1-torch_npu2.10.0.post7-a3-openeuler24.03-py3.12 bash
       ```
 
     - Example 3: Run with a mounted data directory (`/dev/davinci1` as an example)
@@ -133,7 +133,7 @@ chmod +x Ascend-hdk-<chip_type>-npu-firmware_<version>.run
           -v /etc/ascend_install.info:/etc/ascend_install.info \
           -v /path/to/data:/data \
           -v /path/to/weights:/weights \
-          mindspeed-mm:v26.1.0-cann9.1.0-torch_npu2.7.1.post8-a3-openeuler24.03-py3.11 bash
+          mindspeed-mm:v26.2.0-cann9.2.1-torch_npu2.10.0.post7-a3-openeuler24.03-py3.12 bash
       ```
 
     For parameter configuration details, see [Build Script Parameter Description](../../../../docker/OVERVIEW.md#build-script-parameter-description) in the MindSpeed MM Docker image overview.
@@ -192,15 +192,15 @@ You can install MindSpeed MM in either of the following ways:
 
         | Parameter | Description | Mandatory | Value Range |
         |--|--|--|:-:|
-        |-t, --torchversion|Specifies the current torch version|No|2.7.1 or 2.10.0|
+        |-t, --torchversion|Specifies the torch version in use|No|2.10.0|
         |-m, --msid|Specifies the commit ID of the MindSpeed acceleration library installed from source|Yes|Commit ID of the latest MindSpeed release version|
         | -y, --yes | Confirms reinstallation of all software. | No | - |
         | -n, --no | Automatically skips installation of third-party dependencies. | No | - |
-        | -mt, --megatron | Installs Megatron-LM. | No | Megatron-LM 0.12.0 is installed by default. |
+        |-mt, --megatron|Installs Megatron-LM|No|Megatron-LM 0.12.1 is installed by default|
         | -h, --help | Displays installation help. | No | - |
 
-      > CANN is not installed by this script. Obtain the installer from the official Ascend channels and verify its signature before running it.
-
+      > CANN is not covered by this script's installation scope. Obtain the installation package from official Ascend channels and verify the package signature before running.
+      
   3. If PyTorch or TorchNPU is already installed, perform the following steps; if not, skip this step.
 
       The following information in the console indicates that PyTorch 2.6.0 and TorchNPU 2.6.0 are already installed in the environment. To install new versions of PyTorch and TorchNPU, enter `y`; to keep the installed PyTorch and TorchNPU, enter `n`.
@@ -225,7 +225,7 @@ You can install MindSpeed MM in either of the following ways:
   1. Activate the environment.
 
       ```bash
-      # Activate the Python 3.12 environment created above
+      # Activate the Python 3.12 environment
       conda create -n test python=3.12
       conda activate test
       ```
@@ -271,7 +271,7 @@ You can install MindSpeed MM in either of the following ways:
       git clone https://gitcode.com/Ascend/MindSpeed.git
       # Switch to a specific branch or commit ID as required
       cd MindSpeed
-      git checkout 26.2.0_core_r0.12.1
+      git checkout master
       # Install the acceleration library
       pip install -r requirements.txt
       pip install -e .
@@ -296,5 +296,5 @@ You can install MindSpeed MM in either of the following ways:
 
       ```shell
       # Note: For Triton-Ascend 3.2.0 and earlier, Triton-Ascend and Triton cannot coexist. You need to uninstall the community Triton first, then install Triton-Ascend.
-      pip install triton-ascend==3.2.2 --extra-index-url=https://mirrors.huaweicloud.com/ascend/repos/pypi
+      pip install triton-ascend==3.6.0 --extra-index-url=https://mirrors.huaweicloud.com/ascend/repos/pypi
       ```

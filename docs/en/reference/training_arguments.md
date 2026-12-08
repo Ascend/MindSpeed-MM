@@ -33,7 +33,7 @@ The parameters in `examples/xxxx/finetune_xxxx.sh` are described as follows:
             <td>Number of nodes</td>
             <td>Integer value</td>
             <td>-</td>
-            <td>Set to <code>1</code> for a single node, and <code>&gt1</code> for multiple nodes.</td>
+            <td>Set to <code>1</code> for a single node, and <code>&gt:1</code> for multiple nodes.</td>
         </tr>
         <tr>
             <td><code>--node_rank</code></td>
@@ -387,4 +387,5 @@ The parameters in `examples/xxxx/finetune_xxxx.sh` are described as follows:
 
 For models that use `pretrain_transformers.py` as the training entry, model parameters can be passed in as command-line arguments or through the related yaml configuration files. For details, see [Configuration Overview](configuration_overview.md). The meaning of each parameter in the yaml configuration file is the same as described in the table above.
 
-> **Note:** For more Megatron and MindSpeed args, see `megatron/training/arguments.py` and `mindspeed/arguments.py`
+> [!NOTE]
+> For more Megatron and MindSpeed args, refer to `megatron/training/arguments.py` and `mindspeed/arguments.py`.

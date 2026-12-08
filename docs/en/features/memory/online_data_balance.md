@@ -43,7 +43,7 @@ flowchart TD
 
 Purple indicates the initial state, and blue indicates the target state. Data rearrangement is implemented through data mapping paths and All2All communication.
 
-<img src="../../../../sources/images/features/online-data-balance/all2all.png" alt="all2all">
+![all2all](../../../../sources/images/features/online-data-balance/all2all.png)
 
 ## 3. Usage Guide
 

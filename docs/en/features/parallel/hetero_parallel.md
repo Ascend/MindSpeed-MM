@@ -2,7 +2,7 @@
 
 ## Technical Background
 
-The current mainstream training paradigm based on Megatron (primarily DP/PP/TP, supplemented by SP/CP/EP) is suitable for homogeneous models like LLMs (a single model with a regular, structured layer arrangement where each layer or a few layers can be seen as a repeating basic unit). Multimodal large models (MLLMs, Omni) are heterogeneous models typically composed of multiple modality encoders, a backbone network, and decoders, with significant differences in model architecture. When using Megatron-LM to train multimodal models, the MLLM is treated as a whole, with the encoder, LLM, and generator all using the same DP, TP, and other distributed strategies. The encoder and generator, as additional PP stages, are integrated into the backbone LLM, which leads to two types of problems: model heterogeneity and data heterogeneity.
+In the current mainstream Megatron-based training paradigm (mainly DP/PP/TP, supplemented by SP/CP/EP), which is applicable to homogeneous models such as LLMs (there is only one model, the model structure is laid out in a regular manner, and every layer or every few layers can be regarded as a repeated basic unit), heterogeneous models such as multimodal large models (MLLM, Omni) generally consist of multiple modality encoders, a backbone network, and a decoder, and their model structures differ greatly. When Megatron-LM is used to train a multimodal model, the MLLM is treated as a whole, and the Encoder, LLM, and Generator use the same distributed strategies such as DP and TP; the Encoder and Generator are integrated into the backbone LLM as additional PP stages, which leads to two problems: **model heterogeneity and data heterogeneity**.
 
 - Model Heterogeneity: Different encoders (vision/audio) and the backbone (LLM) have varying computational loads and model sizes, leading to memory and computation imbalances that cause computational bubbles. This specifically manifests as `LLM bound` and `encoder bound` phenomena.
 - Data Heterogeneity: The number of tokens for different modalities (text, speech, vision) in training samples varies greatly and changes dynamically (e.g., dynamic resolution). This leads to variations in the computational load across different encoders and the backbone, causing load imbalance. Specific issues include `intra-microbatch` and `inter-microbatch` imbalance.
@@ -17,24 +17,24 @@ To address model heterogeneity and data heterogeneity, MindSpeed MM has designed
 
 A brief description of the implementation is as follows:
 
-- Online `parallel_state` converter: Stores snapshots of the runtime configurations for different submodules. It dynamically modifies the mpu (model parallel unit) state of the currently running module at runtime, enabling dynamic switching of parallel configurations.
-- Data distribution utility: A module for the data flow from the encoder to the LLM, ensuring data flow correctness. Communication overlap is currently being implemented.
-- Model hooks: Hooks mounted before and after the model's forward and backward passes to handle data flow conversion for different modules and to switch mpu states.
-- Heterogeneous PP: Implements the `forward_backward_func_list` scheduling.
+- Online `parallel_state` converter: by storing snapshots of the runtime configurations of different submodules, it dynamically modifies the mpu state of the currently running module at runtime, thereby implementing dynamic conversion of parallel configurations.
+- Data dispatch util: the data flow dispatch module for encoder-->LLM, which ensures the correctness of the data flow; communication masking is still under implementation.
+- Model hook: mounts hooks before and after the model fw and bw to convert the data flow of different modules and switch the mpu state.
+- Heterogeneous PP: implements the `forward_backward_func_list` scheduling of heterogeneous PP.
 
 Two recommended usage scenarios are:
 
 #### Heterogeneous DP/TP/CP
 
-Given current model loads (such as the QwenVL series), the encoder is typically small with low static memory overhead, while the LLM is large with high static overhead. For such scenarios, the encoder can use DP/CP, and the LLM can use DP/TP/CP. For example, for a short-sequence scenario on the Qwen2.5Omni 7B model, configuring ViT and Audio with DP8, and the LLM with TP4DP2 yields optimal performance.
+According to the current model workloads (the QwenVL series, etc.), encoders are usually small in scale with low static memory overhead, while the LLM part is large with high static overhead. For this scenario, the encoder can enable DP/CP and the LLM can enable DP/TP/CP. For example, in a short-sequence scenario of the Qwen2.5Omni 7B model, configuring ViT and Audio as DP8 and the LLM as TP4DP2 achieves the best performance.
 
 #### Heterogeneous PP
 
-For scenarios requiring PP (small MBS, large GAS, and a large number of LLM parameters), heterogeneous PP can be used. The ViT and Audio encoders utilize large DP, while the LLM enables PP. It supports using different MBS for the encoder and LLM. It is recommended to use a larger MBS for the encoder (encoder MBS ~= 4-8 LLM MBS) to achieve better performance.
+For scenarios that require PP parallelism (small mbs with large gas, and a large number of LLM parameters), heterogeneous PP can be used, where the ViT and Audio encoders use a large DP and the LLM enables PP. Encoders and the LLM are allowed to use different mbs values, and it is recommended that encoders use a larger mbs (encoder mbs ~= 4-8 LLM mbs) to achieve better performance.
 
-### How to Enable
+### How to Use
 
-1. Add the following parameters to the training launch script.
+1. Add the following parameters to the training startup script:
 
     ```shell
     GPT_ARGS="
@@ -44,7 +44,7 @@ For scenarios requiring PP (small MBS, large GAS, and a large number of LLM para
     "
     ```
 
-2. Add parameters such as `tp/pp/cp` and `mbs` to the submodules requiring `hetero-parallel` in the corresponding `model.json`. Note that the backbone network no longer supports initializing parallel strategies via shell scripts, and all parallel strategies in the shell script must be set to 1.
+2. Add parameters such as `tp/pp/cp` and `mbs` to the submodules that require heterogeneous parallelism in the corresponding `model.json`. Note that the backbone network no longer supports initializing the parallel strategy through the shell script, and all parallel strategies in the shell script must be set to `1`.
 
     ```txt
     {

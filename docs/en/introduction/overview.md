@@ -6,28 +6,28 @@ MindSpeed MM is an Ascend multimodal large model suite for large-scale distribut
 
 ## MindSpeed MM Architecture
 
-The overall architecture of the MindSpeed MM Ascend multimodal training solution is shown in the following figure. It is divided into three layers:
+The overall architecture of the Ascend MindSpeed MM multimodal training solution is shown in the following figure and is divided into three layers:
 
-- Ascend basic software and hardware. This includes hardware such as Ascend AI processors and Ascend servers, which provide powerful parallel computing power for massive multimodal data computation and model training; Compute Architecture for Neural Networks (CANN), as the software engine of Ascend AI processors, provides highly optimized basic operators and communication libraries (e.g., HCCL); PyTorch + TorchNPU supports the mainstream PyTorch deep learning framework in the industry and seamlessly connects PyTorch operations to Ascend hardware through the TorchNPU plugin, enabling developers to use familiar programming paradigms and APIs and leverage the computing power advantages of Ascend
+- Ascend basic software and hardware. This includes hardware such as Ascend AI processors and Ascend servers, which provide powerful parallel computing power for massive multimodal data computation and model training; Compute Architecture for Neural Networks (CANN), as the software engine of Ascend AI processors, provides highly optimized basic operators and communication libraries (HCCL); PyTorch + TorchNPU supports the mainstream PyTorch deep learning framework in the industry and seamlessly connects PyTorch operations to Ascend hardware through the TorchNPU plugin, enabling developers to use familiar programming paradigms and APIs and leverage the computing power advantages of Ascend.
 
 - Distributed backend. This includes dual backend support for the distributed training frameworks MindSpeed Core/Megatron and FSDP2, and provides efficient distributed training capabilities, including multiple parallel strategies such as data parallelism, model parallelism, and hybrid parallelism, supporting the training and optimization of large-scale models.
 
 - MindSpeed MM. This provides full-process capabilities such as multimodal data processing, model construction, and distributed training, fully leveraging the advantages of Ascend hardware and supporting efficient training and deployment of large-scale multimodal models.
-The architecture relationships of MindSpeed MM are shown in the following figure
+The architecture relationships of MindSpeed MM are shown in the following figure.
 
-Figure 1 MindSpeed MM Architecture
+Figure 1 MindSpeed MM architecture
 
-![alt text](../../../sources/images/architecture_mindspeed_mm_en.png)
+![MindSpeed MM architecture](../../../sources/images/architecture_mindspeed_mm_en.png)
 
 ## Features
 
-The MindSpeed MM components consist of preset models, suite features, and multimodal optimization features
+The MindSpeed MM components consist of preset models, suite features, and multimodal optimization features:
 
  Mainstream open source multimodal models are ready to use out of the box: more than 20 mainstream models are supported, such as generative models like Wan and HunyuanVideo, understanding models like QwenVL and InternVL, and omni-modal models like Qwen-Omni. Startup scripts for pre-training, fine-tuning, evaluation, and online inference of multimodal generation, understanding, and omni-modal models are provided, so users can start training tasks with a single command.
 
  Rich functional components: these are divided into high-level abstract classes (assembly classes), atomic model classes, and common components. SoRAModel, VLModel, and TransformersModel are the high-level wrapper classes for multimodal generation, understanding, and Transformers models respectively; in addition, there are basic atomic classes such as text_decoder, audio, and dit; the common components include general-purpose components such as norm, rope, embedding, and spec. A complete toolchain covering the model lifecycle is provided, including data preprocessing and engineering, large-scale pre-training, instruction fine-tuning and domain adaptation, model weight conversion, high-performance online inference, and comprehensive automated evaluation.
 
- Multimodal acceleration features: these include multi-dimensional efficient parallel algorithms (DP/PP/TP/CP/EP/FSDP2), computation-communication overlap, multimodal load balancing, dynamic memory management (recomputation and tiered storage), and long sequence optimization, ensuring maximum training efficiency.
+ Multimodal acceleration features: these include multi-dimensional efficient parallel algorithms (DP/PP/TP/CP/EP/FSDP2), computation-communication overlap, multimodal load balancing, dynamic memory management (recomputation and tiered storage), and long-sequence optimization, ensuring maximum training efficiency.
 
 ## Dual Backend Support of MindSpeed MM
 

@@ -13,7 +13,7 @@ In a naive pipeline parallel implementation, it is not supported that all parame
 Create an empty tensor to avoid the scenario where all parameters in the optimizer do not require updates.
 Add a check before the backward pass in pipeline parallelism; if there is no `grad_fn`, skip the backward computation.
 
-## How to Enable
+## How to Use
 
 Prerequisites: the typical scenario is that all parameters of a pipeline stage are frozen, so that the stage has no gradients (see the description in `examples/qwen2.5vl/README.md`).
 

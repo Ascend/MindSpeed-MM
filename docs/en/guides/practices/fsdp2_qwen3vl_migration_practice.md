@@ -59,20 +59,20 @@ The essence of model integration is to make the model class identifiable to the 
 | `models/modelhub.py` | Model construction hub (`ModelHub.build`) | First attempts `AutoConfig.from_pretrained` for Transformers-style construction; if it fails, falls back to custom model construction |
 | `params/*_args.py` (e.g., `model_args.py`, `training_args.py`) | Parameter definitions corresponding to each YAML section (pydantic dataclass) | Consult these before writing YAML fields (field names, defaults, validation) |
 | `distributed/torch_parallelize.py` | Parallelism/sharding strategy (`ParallelApplier`) | Applies `fully_shard` to the model according to `parallel.fsdp_plan`/`ep_plan`, as well as TP, EP, prefetch, etc. |
-| `features/apply_features.py` | Training feature application (`FeaturesApplier`) | Applies recomputation, ChunkLoss, activation offloading, etc. according to the `features` section |
+| `features/apply_features.py` | Training feature application (`FeaturesApplier`) | Applies recomputation, ChunkLoss, activation offload, and so on according to the `features` section |
 | `train/train_engine.py` | Single-step training logic (`TrainEngine`) | Calls the model with `model(**batch, use_cache=False)` and reads `output.loss`; model forward must match this calling convention |
 | `checkpoint/dcp_checkpointer.py` | Checkpoint read/write (`DistributedCheckpointer`) | Saves and loads training checkpoints in DCP format (meta init loading of DCP weights also uses this) |
 
 ### Choosing an Integration Approach
 
-There are three approaches to model integration: custom model integration, Transformers model integration, and third-party model adaptation wrapper. **Qwen3VL falls into the second category: Transformers model integration**. The model class retains inheritance from Hugging Face `PreTrainedModel` and follows the Hugging Face construction and weight loading mechanisms.
+There are three ways to integrate a model: custom model integration, Transformers model integration, and third-party model adaptation wrapper. **Qwen3VL belongs to the second type, "Transformers model integration"**: the model class still inherits from HF `PreTrainedModel` and follows the construction and weight loading approach of the HF ecosystem.
 
 It should be noted that, even within Transformers model integration, there are two engineering forms: when upstream models do not require internal logic changes, you can directly import the upstream class and register it as needed. However, Qwen3VL requires modifications **inside the model's `forward`**, which cannot be satisfied by the import approach. Therefore, `modeling_qwen3_vl_moe.py` is copied into the repository as a whole and then modified. Examples of required modifications include:
 
 - Sequence parallelism (Ulysses/Ring CP): inserting sequence splitting and aggregation communication into the visual/text forward pass.
 - MoE load-balancing auxiliary loss (aux loss): computing the auxiliary loss in the forward pass and accumulating it into the total loss.
 
-The third approach, "third-party model adaptation wrapper" (an outer wrapper responsible for weight loading and input/output field adaptation), is suitable for scenarios where the source model structure is inconvenient to modify. However, it likewise cannot cover the internal forward modifications described above, so it is not adopted for Qwen3VL.
+The third type, "third-party model adaptation wrapper" (where the outer wrapper handles weight loading and input/output field adaptation), applies to scenarios where the source model structure is inconvenient to modify, and likewise cannot cover the aforementioned internal forward modifications; therefore, Qwen3VL does not adopt it.
 
 When selecting an integration approach for a new model, refer to the following table.
 
@@ -110,7 +110,7 @@ Another key point is that the modified class **still inherits Hugging Face's `Pr
 
 The modifications in the repository can be divided into mandatory changes and optional enhancements. It is recommended to first complete the mandatory changes to get the model running in its most basic form, then add enhancements as needed rather than trying to complete everything upfront.
 
-The mandatory changes are those that enable the model to be invoked by the training engine: `forward` receives the batch fields produced by the dataloader and returns an output object carrying `.loss` (the training engine invokes `model(**batch_data, use_cache=False)` and reads `output.loss`). Models inheriting from the Hugging Face's `PreTrainedModel` also need to set `accepts_loss_kwargs = False` (Qwen3VL already has this; when migrating other Hugging Face models, ensure it is retained).
+The mandatory changes are those that enable the model to be invoked by the training engine: `forward` receives the batch fields produced by the dataloader and returns an output object carrying `.loss` (the training engine invokes `model(**batch_data, use_cache=False)` and reads `output.loss`). Models inheriting from Hugging Face's `PreTrainedModel` also need to set `accepts_loss_kwargs = False` (Qwen3VL already has this; when migrating other Hugging Face models, ensure it is retained).
 
 Once the mandatory changes are complete and combined with the data and YAML configurations, the model can be trained normally. All other modifications are optional and only needed in specific scenarios: **Long-sequence training** requires adapting the model forward to handle sequence parallel splitting/aggregation communication; otherwise, keeping `parallel.ulysses_parallel_size: 1` is sufficient. For **performance optimization**, hot-spot operators can be replaced with the fused operators under `mindspeed_mm/fsdp/ops/`. When **expert load balancing is required for MoE models**, auxiliary loss must be supported. If your model does not involve these scenarios, they can be skipped; Qwen3VL involves all of the above categories, and its `modeling_qwen3_vl_moe.py` and `npu_patch.py` can serve as reference implementations.
 
@@ -118,7 +118,7 @@ Once the mandatory changes are complete and combined with the data and YAML conf
 
 ### Reuse and Adaptation of Data Processing
 
-Raw data (dialogue JSON, images/videos) should be prepared according to the actual task. During migration, you need to determine whether the data processing pipeline can be reused or needs adaptation. The pipeline consists of three components, and reusability depends on the specific conditions:
+Raw data (conversation json, images/videos) is prepared according to the actual task; during migration, you need to determine **whether the data processing pipeline can be reused or needs adaptation**. This pipeline consists of three parts, and whether to reuse it depends on the conditions.
 
 - **Dataset construction** (`dataset_type`, responsible for loading raw data and performing preprocessing such as field mapping, conversation templating, and tokenization): If the data is in a standard conversation format, the general-purpose multimodal dataset registered as `huggingface` (`mindspeed_mm/fsdp/data/datasets/huggingface/`) is reused. If the format is non-standard (speech features, video latents, custom packing), a new dataset construction logic is registered using `@data_register.register`.
 - **Multimodal packing plugin** (the `PLUGINS` table in `mindspeed_mm/fsdp/data/data_utils/func_utils/mm_plugin.py`, handling special tokens, visual/video token placeholder expansion, varying by model): If the model already exists in `PLUGINS`, reuse it; otherwise, add or override the corresponding plugin.
@@ -207,7 +207,7 @@ model:
     - model.visual                     # Freeze the vision encoder for fine-tuning
 ```
 
-The modules listed in `freeze` are set to `requires_grad=False`, so they do not participate in training, and their gradients and optimizer states are no longer saved (saving corresponding memory). The sample freezes the visual encoder `model.visual`, If your task requires training the visual encoder, simply delete that line.
+The modules listed in `freeze` are set to `requires_grad=False`, so they do not participate in training, and their gradients and optimizer states are no longer saved (saving corresponding memory). The sample freezes the visual encoder `model.visual`. If your task requires training the visual encoder, simply delete that line.
 
 ### `features` Section: Memory and Loss Strategy
 
@@ -258,7 +258,7 @@ mm-convert GenericDCPConverter hf_to_dcp \
 
 Then uncomment `training.load` in the YAML and fill in the converted DCP directory `ckpt/Qwen3-VL-30B-A3B-Instruct-dcp`. For more usage of the conversion tool, see [Weight Conversion](../../tools/mm_convert.md).
 
-The `plugin` list connects the outcomes of [model integration](#model-integration) and [data integration](#data-integration) into the framework: at launch, it imports these directories, models and datasets are registered, and the `model_id`/`dataset_type` can then find the corresponding implementations.
+The `plugin` list connects the outcomes of [model integration](#model-integration) and [data integration](#data-integration) into the framework: at launch, it imports these directories, models and datasets are registered, and the framework can then locate the corresponding implementations via `model_id`/`dataset_type`.
 
 ## Launch Script and Execution
 

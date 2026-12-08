@@ -8,7 +8,7 @@ W8A16 quantizes weights to FP8 e4m3 (per-32-block MX shared exponent format) and
 
 ### How It Works
 
-The W8A16 converter is registered automatically by FSDPTurbo. When `ParallelApplier.apply_quantization_modules` in MindSpeed MM imports `fsdp_turbo.quantization.converter.model_converter.build_model_converter`, initialization of the FSDPTurbo `quantization` package automatically executes `w8a16_converter.py`, which registers the following converter in the global registry:
+The W8A16 converter is automatically registered by FSDPTurbo. When `ParallelApplier.apply_quantization_modules` of MindSpeed-MM imports `fsdp_turbo.quantization.build_model_converter`, initialization of the `quantization` package of FSDPTurbo automatically executes `w8a16_converter.py`, registering the following converter in the global registry:
 
 - `quantize.linear.w8a16`: Replaces `nn.Linear` in the model with `W8A16Linear`; weights undergo FP8 e4m3 per-32-block quantization through `w8a16_fake_quant`, activations remain at high precision, and STE is used in the backward pass.
 
@@ -16,14 +16,25 @@ You only need to set `quant_recipe` to `w8a16` and specify the converter name in
 
 ## Prerequisites
 
-W8A16 quantization depends on the FSDPTurbo package, which must be installed before use:
+W8A16 quantization depends on FSDPTurbo and torchao/torchao-ascend, which need to be installed before use.
 
 ```bash
+# 1. Install FSDPTurbo (the quantization converter of MindSpeed MM is registered by it)
 git clone https://gitcode.com/Ascend/FSDPTurbo.git
 cd FSDPTurbo
 pip install -e .
+cd ..
+
+# 2. Install torchao and torchao-ascend (low-precision quantization kernel implementations)
+pip install torchao==0.18.0
+git clone --depth 1 -b TorchAO-Ascend-CI-1114 https://gitcode.com/Ascend/torchao-ascend.git
+cd torchao-ascend
+pip install -e . --no-build-isolation --no-deps
+cd ..
 ```
 
+> Note: FSDPTurbo is responsible for converter registration and the quantization interface, and `torchao-ascend` provides the `torchao_npu` quantization kernels; both need to be installed. The pyproject of `torchao-ascend` declares `torch>=2.11.0`. If the current environment uses torch 2.10, keep `--no-deps` to avoid upgrading torch. For a fresh environment, it is recommended to use a version that matches torch/torch-npu 2.11.
+>
 > ⚠️ Quantization conversion is triggered only when the W8A16 converter is actually selected in the configuration.
 
 ## How to Use
@@ -115,7 +126,7 @@ training:
 
 ## Notes
 
-- ⚠️ Make sure FSDPTurbo is installed before use (`pip install -e FSDPTurbo`); otherwise a `ModuleNotFoundError` is raised when the converter is instantiated.
+- ⚠️ Before use, ensure that FSDPTurbo and torchao/torchao-ascend are installed (see "Prerequisites"); otherwise, a `ModuleNotFoundError` is raised when the converter is instantiated.
 - ⚠️ When `quant_recipe` is set to `w8a16`, `quantize.linear.w8a16` must be configured in `converters`; both are required.
 - ⚠️ W8A16 is a fake-quant training path that does not modify the FSDP low-precision all-gather communication path, so `enable_fsdp_low_precision_all_gather`/`fsdp_low_precision_all_gather_mode` have no effect on it and no configuration is required.
 - ⚠️ Features related to low-precision training run only on Ascend 950PR&950DT products. Atlas A2 training products, Atlas A3 training products, and similar products are not supported.

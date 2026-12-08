@@ -39,8 +39,8 @@ The calculation process is as follows:
 
 The calculation process is as follows:
 
-- Directly accumulate the cross-entropy loss of all valid tokens in the global batch.
-- Divide the final result by the total number of valid tokens in the global batch.
+1. Directly accumulate the cross-entropy loss of all valid tokens in the global batch.
+2. Divide the final result by the total number of valid tokens in the global batch.
 
 ![token-level](../../../../sources/images/vlm_model_loss_calculate_type/token_level_en.png)
 
@@ -90,7 +90,7 @@ Set the field in the `features.loss_cfg` section of the model YAML configuration
 ```yaml
 features:
   loss_cfg:
-    loss_type: default   # Options: raw (default) / default / per_sample_loss / per_token_loss
+    loss_type: default
 ```
 
 | Value | Description |
@@ -128,6 +128,6 @@ See `examples/qwen3_5/finetune_qwen3_5_4B.sh` (for the configuration, see the `f
 
 ### Known Constraints
 
-1. If the Megatron backend is used, the `--calculate-per-sample-loss` and `--calculate-per-token-loss` parameters cannot be used at the same time (the framework performs a conflict check and reports an error when both are enabled).
-2. An inappropriate choice of loss calculation method greatly affects the evaluation of downstream tasks. Users need to select an appropriate calculation method based on the actual sample distribution of the dataset. If the training dataset has an uneven sample distribution, where some samples have very long responses, some have very short responses, or even a single token, calculating the loss per token gives more weight to samples with a larger number of target tokens, which introduces imbalance among samples and makes long outputs trained more thoroughly.
+1. If the Megatron backend is used, the `--calculate-per-sample-loss` and `--calculate-per-token-loss` parameters cannot be used at the same time (the framework performs a conflict check and raises an error if both are enabled).
+2. If the loss calculation method is chosen improperly, it will have a great impact on downstream task evaluation. Users need to choose an appropriate calculation method based on the actual sample distribution of the dataset. If the training dataset samples are unevenly distributed, with some samples having very long responses and others very short, or even a single token, calculating the loss at the token granularity will give more weight to samples with a larger number of target tokens, thereby introducing imbalance among different samples and causing long outputs to be trained more thoroughly.
 3. Both FSDP2 paths (native/Megatron-FSDP2) require `PrefetchGradAccDataLoader` for `per_token_loss`; otherwise, a `KeyError` is thrown at runtime (verified against the explicit raise in `mindspeed_mm/fsdp/loss/loss_func.py` and `mindspeed_mm/models/transformers_model.py`).

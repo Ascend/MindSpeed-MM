@@ -47,6 +47,7 @@ Pipeline orchestration scheme: Under U-shaped model partitioning, compared to co
 - Step 2: Merge the two logical pipeline stages. If the task queues of the two stages conflict, optimize the task execution order.
 
 Example: `PP=3`, `mbn=4`
+
 ![image](../../../../sources/images/layerwise_disaggregated_training/pipeline_chart_en.png)
 
 The upper part shows the two-level logical pipeline generated in step 1, and the lower part shows the final merged pipeline scheme in step 2. When merging the two logical stages on the edge side, task conflicts may occur. In the optimization phase, they are reordered as FS-FE-BS-BE. The rationale is that this execution order increases the tolerable edge-cloud communication latency: for example, the communication time for the forward pass of sample 3 can be overlapped with the forward computation time of sample 5, increasing tolerable latency and reducing computational efficiency loss in long-distance scenarios.
@@ -112,7 +113,7 @@ This document uses the Qwen2.5VL-32B-Instruct model as an example (VIT: 32 hidde
 
    > [!NOTE]
    >
-   > If you cannot access the HuggingFace community to download resources, it is recommended to download them from ModelScope. Pay attention to the correctness and security of the files to be downloaded.
+   > If you cannot access the Hugging Face community to download resources, it is recommended to download them from ModelScope. Pay attention to the correctness and security of the files to be downloaded.
 
 3. Perform weight conversion to convert Hugging Face weights into the Megatron-Mcore format.
 

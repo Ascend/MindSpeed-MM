@@ -1,10 +1,10 @@
 # TP-SP
 
-TP-SP is a sequence parallelism technique first proposed by the Megatron-LM framework. Built on Megatron TP, it further shards the `Dropout` and `LayerNorm` modules of the Transformer model along the sequence dimension,
+TP-SP is a sequence parallelism technique first proposed by the Megatron-LM framework. Built on Megatron TP, it further shards the `Dropout` and `LayerNorm` modules of the Transformer model along the sequence dimension.
 
 **Paper Link**: <https://arxiv.org/pdf/2205.05198>
 
-<div align="center"><img src="../../../../sources/images/features/cp/tp-sp.png" width="600px"></div>
+![tp-sp](../../../../sources/images/features/cp/tp-sp.png)
 
 Usage
 
@@ -57,6 +57,6 @@ Usage
 </body>
 </html>
 
-> **Note**
+> [!NOTE]
 >
 > MoE models do not currently support enabling `--use-ascend-mc2`.

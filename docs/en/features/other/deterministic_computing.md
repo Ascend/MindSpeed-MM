@@ -2,7 +2,7 @@
 
 ## Overview
 
-During model training, due to various random factors (such as random initialization, data shuffling, dropout, etc.), training results may differ even when using the same hyperparameters, resulting in loss curves that do not perfectly overlap.
+During model training, due to the influence of various random factors (such as random initialization, data shuffling, and dropout), even with the same hyperparameters, the results of each training run may differ, so the loss curves cannot fully overlap.
 
 However, in the following scenarios, it is necessary to ensure the consistency and reproducibility of computation results:
 
@@ -16,7 +16,7 @@ However, in the following scenarios, it is necessary to ensure the consistency a
 
 In MindSpeed MM, deterministic computation is enabled based on the training backend:
 
-- **Native FSDP2**: Set `use_deter_comp: true` in the training section of the model YAML configuration file.
+- **Native FSDP2**: Set `use_deter_comp: true` in the `training` section of the model YAML configuration file.
 - **Mcore/Megatron-based FSDP2 (Mcore-FSDP2)**: Add the `--use-deter-comp` parameter to the training script.
 
 ### Alternative Methods
@@ -31,8 +31,8 @@ In MindSpeed MM, deterministic computation is enabled based on the training back
    For detailed instructions, refer to [Deterministic Computing](https://gitcode.com/Ascend/MindSpeed/blob/master/docs/en/features/npu_deterministic.md).
 
 2. **Using the msProbe Tool**
-   Deterministic computation is enabled through the msprobe package in the MindStudio Training Tools toolchain.  
-   Deterministic computation can be enabled using the msProbe package from the MindStudio Training Tools. For usage instructions, refer to [msProbe documentation](https://gitcode.com/Ascend/msprobe/blob/master/docs/en/user_guide/dump/pytorch_data_dump_instruct.md).
+   Deterministic computation is enabled through the msProbe package in the MindStudio Training Tools toolchain.
+   For usage instructions, refer to [msProbe documentation](https://gitcode.com/Ascend/msprobe/blob/master/docs/en/user_guide/dump/pytorch_data_dump_instruct.md).
 
 ## Required Environment Variables
 

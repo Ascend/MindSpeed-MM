@@ -4,7 +4,7 @@
 
 MindSpeed MM adds support for the Kimi-K3, GLM5.3 NEXT, and MiniMax M3 models.
 
-## Version Compatibility Notes
+## Version Matching Notes
 
 ### Product Version Information
 
@@ -25,7 +25,7 @@ MindSpeed MM adds support for the Kimi-K3, GLM5.3 NEXT, and MiniMax M3 models.
 </tr>
 <tr><th class="firstcol" valign="top" width="26.25%" id="mcps1.1.3.4.1"><p>Release Date</p>
 </th>
-<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.4.1 "><p>September, 2026</p>
+<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.4.1 "><p>October 2026</p>
 </td>
 </tr>
 <tr><th class="firstcol" valign="top" width="26.25%"><p>Maintenance Period</p>
@@ -46,12 +46,12 @@ MindSpeed MM adds support for the Kimi-K3, GLM5.3 NEXT, and MiniMax M3 models.
 
 | MindSpeed MM Version | MindSpeed Core Code Branch | Megatron Version | PyTorch Version | TorchNPU Version | CANN Version | Triton-Ascend Version | Python Version |
 | ---------------- | ------------------ | ------------ | -----------  | ------------- |--------------------- |-----------------| ------------------- |
-| master (under development) | master (under development) | core_v0.12.1 | 2.10.0 | Under development | Under development | In Development | Python 3.12 |
+| master (under development) | master (under development) | core_v0.12.1 | 2.10.0 | Under development | Under development | Under development | Python 3.12 |
 | 26.2.0 | 26.2.0_core_r0.12.1  | core_v0.12.1  | 2.10.0       | 26.2.0       | 9.2.0  | 3.2.2            | Python 3.12      |
 | 26.1.0           | 26.1.0_core_r0.12.1 | core_v0.12.1  | 2.7.1       | 26.1.0        | 9.1.0  | 3.2.2           | Python 3.10      |
 | 26.0.0           | 26.0.0_core_r0.12.1 | core_v0.12.1  | 2.7.1       | 26.0.0        | 9.0.0  | 3.2.1           | Python 3.10      |
 
->[!NOTE]
+> [!NOTE]
 >
 >- Users can select the MindSpeed MM code branch as needed to download the source code and perform installation.
 >- The Triton-Ascend version is strongly bound to the CANN version. The use of Triton-Ascend must correspond one-to-one with the CANN version. For details, see [Triton-Ascend Compatibility](https://gitcode.com/Ascend/triton-ascend#%E5%85%BC%E5%AE%B9%E6%80%A7).
@@ -73,8 +73,8 @@ MindSpeed MM adds support for the Kimi-K3, GLM5.3 NEXT, and MiniMax M3 models.
 </colgroup>
 <thead>
   <tr>
-    <th rowspan="2">MindSpeed MM</th>
-    <th colspan="5">TorchNPU</th>
+    <th rowspan="3">MindSpeed MM</th>
+    <th colspan="5">TorchNPU Version</th>
   </tr>
   <tr>
     <th>7.2.0</th>
@@ -124,7 +124,7 @@ MindSpeed MM adds support for the Kimi-K3, GLM5.3 NEXT, and MiniMax M3 models.
 <thead>
   <tr>
     <th rowspan="3">MindSpeed MM</th>
-    <th colspan="5">CANN</th>
+    <th colspan="5">CANN Version</th>
   </tr>
   <tr>
     <th>8.3.RC1</th>
@@ -142,7 +142,7 @@ MindSpeed MM adds support for the Kimi-K3, GLM5.3 NEXT, and MiniMax M3 models.
     <td>Y</td>
     <td>Y</td>
   </tr>
-    <tr>
+  <tr>
     <td>26.1.0</td>
     <td>Y</td>
     <td>Y</td>
@@ -165,7 +165,7 @@ MindSpeed MM adds support for the Kimi-K3, GLM5.3 NEXT, and MiniMax M3 models.
 
 None
 
-## Release Notes
+## Update Description
 
 ### New Features
 
@@ -207,10 +207,10 @@ None
 
 ## Related Documents
 
-|Document Name|Introduction|Release Notes|
+|Document Name|Introduction|Update Description|
 |--|--|--|
 |[MindSpeed MM Installation Guide](guides/installation/install_guide.md)|Guides users to install MindSpeed MM based on PyTorch on NPUs. It covers hardware and operating system compatibility, driver, firmware, and CANN base software installation, as well as the complete installation process under the PyTorch framework, helping users quickly set up a multimodal model training environment.|-|
-|[MindSpeed MM Quick Start (Based on Megatron Training Backend)](guides/practices/quickstart.md)|Using Wan2.1 and Qwen2.5-VL as examples, guides developers to complete fine-tuning tasks based on the Megatron training backend, helping users quickly get started with multimodal model training.|-|
+|[MindSpeed MM Quick Start (Based on Megatron Training Backend)](guides/practices/quickstart.md)|Using Wan2.2 and Qwen2.5-VL as examples, guides developers to complete fine-tuning tasks based on the Megatron training backend, helping users quickly get started with multimodal model training.|-|
 |[MindSpeed MM Quick Start (Based on FSDP2 Training Backend)](guides/practices/quickstart_fsdp2.md)|Using Qwen3-VL-30B as an example, guides developers to complete fine-tuning tasks based on the FSDP2 training backend, helping users quickly get started with multimodal model training.|-|
 
 ## Virus Scan and Vulnerability Patching List

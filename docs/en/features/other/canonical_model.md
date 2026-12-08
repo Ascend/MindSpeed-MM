@@ -25,7 +25,7 @@ In short, the Canonical Model "restores" the computation logic of the native Hug
 
 ## Problem Analysis
 
-There are significant differences between the implementation logic of the Qwen-VL series models in the Megatron framework and the mainstream standard implementation in HuggingFace Transformers. These differences not only cause substantial computational deviations in LoRA fine-tuning but also create difficulties in model migration and adaptation across frameworks.
+There are significant differences between the implementation logic of the Qwen-VL series models in the Megatron framework and the mainstream standard implementation in Hugging Face Transformers. These differences not only cause substantial computational deviations in LoRA fine-tuning but also create difficulties in model migration and adaptation across frameworks.
 
 **Core Issues**
 

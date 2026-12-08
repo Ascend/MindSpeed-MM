@@ -1,7 +1,5 @@
 # MindSpeed MM
 
-<!-- markdownlint-disable MD042 -->
-
 - [MindSpeed MM Introduction](overview.md)
 - [Installation Guide](../guides/installation/install_guide.md)
 - [Model Usage](supported_models.md)
@@ -9,6 +7,7 @@
   - [Feature List](../features/supported_features.md)
   - [Parallel Features]()
     - [FSDP2](../features/parallel/fsdp2.md)
+    - [DDP](../features/parallel/ddp.md)
     - [Sequence Parallelism]()
       - [Unaligned Ulysses CP](../features/parallel/unaligned_ulysses_cp.md)
       - [DiT Ring Attention](../features/parallel/dit_ring_attention.md)
@@ -23,12 +22,13 @@
   - [Training Modes]()
     - [LoRA Fine-Tuning (Megatron Training Backend)](../features/training_mode/lora_finetune.md)
     - [LoRA Fine-Tuning (FSDP2 Training Backend)](../features/training_mode/lora_finetune_fsdp2.md)     
+    - [Agentic SFT](../features/training_mode/agentic_sft.md)
   - [Data Processing](../features/data/seqpack.md)
   - [Deterministic Computing](../features/other/deterministic_computing.md)
 - [Model Migration]()
   - [Migration Guide (FSDP2 Training Backend)](../guides/practices/fsdp2_qwen3vl_migration_practice.md)
 - [Model Performance Tuning](../guides/tuning/performance_tuning.md)
 - [Development Tools]()
-  - [MindSpeed MM Toolkit Usage](../tools/tools.md)
-  - [Weight Conversion Tool Usage](../tools/mm_convert.md)
+  - [Performance Data Collection](../tools/tools.md)
+  - [Weight Conversion](../tools/mm_convert.md)
 - [FAQs](../guides/troubleshooting/FAQ.md)

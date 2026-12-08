@@ -46,23 +46,42 @@ Key points for reading the diagram:
 
 It takes effect only when all of the following are satisfied: `features.recompute: true`; `use_reentrant: false` (under reentrant, checkpoint does not use `context_fn`, so Op Replay is never activated and is skipped with a warning at startup); `op_replay_scopes` is non-empty (non-empty means enabled).
 
-Minimal configuration example:
+### Configuration Example
 
 ```yaml
 features:
   recompute: true
   recompute_plan:
+    # Op Replay does not take effect when true (reentrant checkpoint does not use context_fn)
+    use_reentrant: false
+    # Module pattern covered by recomputation
     apply_modules:
       - model.language_model.layers.{*}
-    use_reentrant: false
     op_replay_scopes:
       - name: layer_attn
+        # Scope region, which must fall within the coverage of recompute_plan.apply_modules
         apply_modules:
           - model.language_model.layers.{*}.self_attn
-        # cache_ops falls back to the built-in allowlist by default (matmul family + SDPA flash attention)
+        # Keep true when the scope contains random operators such as dropout
+        save_rng: true
+        # Outputs are swapped out to SwapCache; the built-in allowlist is used when omitted, and [] means no caching
+        cache_ops:
+          - aten.matmul.default
+          - aten.mm.default
+          - aten.addmm.default
+          - aten.linear.default
+          - npu.npu_fusion_attention.default
+        # Outputs stay in HBM and bypass SwapCore; union with cache_ops, and pinned takes precedence on overlap
+        pinned_ops:
+          - aten.matmul.default
+        # null | {name: int8_pertoken} | {name: fp8_blockwise, block_size: 128}
+        quantizer: null
   swap_plan:
-    capacity_mb: 1024   # budget shared by multiple tenants; when enabled together with Act Stash, plan by total amount
+    # When enabled together with Act Stash, plan by the total swap-out volume
+    capacity_mb: 1024
 ```
+
+`apply_modules` takes module patterns, while `cache_ops` and `pinned_ops` take fully qualified `torch.ops` names; do not mix the two. When `cache_ops` is omitted, the built-in allowlist is used. An explicit `[]` means no operators are cached. Operators listed in `pinned_ops` are still replayed, but their outputs are not put; if the same operator appears in both lists, it is handled as pinned.
 
 ### Parameter Description
 
@@ -83,8 +102,42 @@ features:
 | `op_replay_scopes[i].apply_modules` | List[str] | [] | Modules that define the scope region. **Must fall within the coverage of `recompute_plan.apply_modules`**—dispatch mode is activated only inside checkpoint, so a scope outside that coverage never replays (no error is reported, it simply does not take effect). |
 | `op_replay_scopes[i].save_rng` | bool | true | Whether to record/replay the RNG snapshot after execution of cached operators within this scope. When the scope contains random operators (such as dropout, randn_like, and so on), this keeps the recomputation RNG stream aligned operator by operator with forward, ensuring consistent gradients; it can be disabled when the scope contains no random operators. |
 | `op_replay_scopes[i].cache_ops` | List[str]/null | None | allowlist of cached operators, whose elements are fully qualified `torch.ops` names (such as `aten.mm.default`, `npu.npu_fusion_attention.default`). `None` falls back to the built-in default allowlist: the matmul family (`aten.mm.default`/`aten.addmm.default`/`aten.bmm.default`/`aten.linear.default`) and `aten._scaled_dot_product_flash_attention.default`; **an explicit empty list = cache no operators**. Caching is always gated by the allowlist, and there is no "cache everything" mode. |
-| `op_replay_scopes[i].quantizer` | str/null | None | Payload quantizer used when the cached output of this scope is handed over to Swap Cache (**statically** configured per scope, not selected per tensor by size or data): `None` = no quantization (the default, bitwise identical to omitting the field); other values are registration names in `QUANTIZERS` of `mindspeed_mm/fsdp/features/memory/quantizer.py`: `int8_pertoken` is INT8 per-token quantization, and `fp8_blockwise` is FP8 E4M3 blockwise quantization (supported only on Ascend 950PR&950DT products; the last dimension must be a multiple of the block size). An unregistered name **fails at configuration parsing time** (fail-fast, instead of waiting for binding or the first put). It affects only the precision of the cached payload, not which operators are collected (that is decided by `cache_ops`). **Precision boundary: forward and loss remain bitwise identical**—only the tensor that recomputation during backward would have produced is replaced (`pop` returns a new dequantized tensor, a lossy approximation of that tensor rather than the object that was put in); therefore a scope with quantization enabled can only be validated with a tolerance-based criterion, and the bitwise criterion holds only when `quantizer` is not configured. |
-| `op_replay_scopes[i].fp8_block_size` | int | 128 | Column block size for `fp8_blockwise`, with the row block size fixed at 1. Ascend 950PR&950DT products support `64`, `128`, `192`, and `256`; valid only when `quantizer=fp8_blockwise`. |
+| `op_replay_scopes[i].pinned_ops` | List[str]/null | None | Operators whose outputs **Op Replay keeps in on-chip memory itself** ("self-managed recomputation"): they **completely bypass SwapCore** (no put/pop), so they are not constrained by `swap_plan.capacity_mb` and are not quantized. This forms a **union** with `cache_ops`: operators listed only here are still replayed; when both lists contain an operator, `pinned` takes precedence (no error is reported, and you do not need to change it in both places). The footprint is borne by the tenant, and a PINNED peak log is printed once the first time the footprint is non-zero. |
+| `op_replay_scopes[i].quantizer` | dict/str/null | None | Payload quantizer used when the cached outputs of this scope are handed to Swap Cache (**static** per-scope configuration, not selected per tensor by size or data): `None` = no quantization (the default, bit-identical to the behavior without this field). The two forms are equivalent: a bare registered name string (such as `quantizer: int8_pertoken`), or a nested dictionary (fields are described in the next two rows). An unregistered name **fails at configuration parse time** (fail-fast, without waiting for wiring or the first put). It affects only the precision of the cached payload, not which operators are collected (that is decided by `cache_ops`). **Precision boundary: forward and loss are bit-identical**—only the tensor that recomputation should have produced during the backward pass is replaced (`pop` returns a new dequantized tensor, which is a lossy approximation of that tensor and is no longer the object that was put in); therefore a scope with quantization enabled can be accepted only with a tolerance criterion, and the bit-exact criterion holds only when `quantizer` is not configured. |
+| `op_replay_scopes[i].quantizer.name` | str | Required | Quantizer registered name (dispatch label): `int8_pertoken` = INT8 per-token quantization; `fp8_blockwise` = FP8 E4M3 block-wise quantization (supported only on Ascend 950PR&950DT series products; the last dimension must be a multiple of the block size). |
+| `op_replay_scopes[i].quantizer.block_size` | int | 128 | Valid only when `name: fp8_blockwise`: the column block size of `fp8_blockwise`, with the row block fixed at 1. The supported values are `64`, `128`, `192`, and `256`; configuring this item for `int8_pertoken` raises an error at configuration parse time. |
+
+### Self-Managed Residency (PINNED)
+
+By default, all cached outputs are handed to SwapCore: after put they are asynchronously swapped out, and replay may require an H2D read-back. If the outputs of some operators "are expensive to read back but have a controllable size", list them in `pinned_ops`—Op Replay keeps the tensors in its own routes, **bypassing SwapCore**, and forces them to reside on the on-chip memory side.
+
+### Skipping Recomputation Only for the Last Layer
+
+The activations of the last layer are consumed quickly, so they neither need checkpoint recomputation nor should be swapped out through SwapCore. The approach is to exclude the last layer from the recomputation and Op Replay coverage at the same time.
+
+```yaml
+features:
+  recompute: true
+  recompute_plan:
+    use_reentrant: false
+    # 93-layer model: indexes 0-92, with the last layer 92 excluded
+    apply_modules:
+      - model.language_model.layers.{0-91}
+    op_replay_scopes:
+      - name: layer_attn
+        apply_modules:
+          - model.language_model.layers.{0-91}.self_attn
+  enable_activation_offload: true
+  activation_offload_plan:
+    apply_modules:
+      - model.language_model.layers.{0-91}
+```
+
+For an N-layer model, write `layers.{0-(N-2)}`. The last layer is outside the checkpoint and scope coverage, so it is not recomputed and is not put by Op Replay; its activations stay in on-chip memory.
+
+If you still want to keep the checkpoint of the last layer and only avoid swapping it out, keep `recompute_plan.apply_modules` as `{*}` and narrow only `op_replay_scopes.apply_modules` to `{0-(N-2)}`; the cost is that the last layer is still recomputed during the backward pass. If `chunkmbs_plan` is enabled, its `apply_modules` must be narrowed accordingly.
+
+`pinned_ops` takes effect per operator type and cannot target a single layer; when you need per-layer control, use the range exclusion above instead of enumerating the operators of the last layer one by one.
 
 ### Registering Custom Operators
 

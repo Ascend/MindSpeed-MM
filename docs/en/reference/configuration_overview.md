@@ -6,12 +6,12 @@ This document applies to the Mcore and Mcore-FSDP2 backends.
 
 The configuration parameters of MindSpeed MM mainly include `model configuration`, `data configuration`, `fsdp2 configuration`, `training arguments`, `tool configuration`, and `environment variables`.
 
-<!-- - [Model Configuration](<>)
-- [Data Configuration](<>)
-- [Training Arguments](<>)
-- [FSDP2 Configuration](<>)
-- [Tool Configuration](<>)
-- [Environment Variables](<>) -->
+- [Model Configuration](<./model_configuration.md>)
+- [Data Configuration](<./data_configuration.md>)
+- [Training Arguments](<./training_arguments.md>)
+- [FSDP2 Configuration](<./mcore-fsdp2_configuration.md>)
+- [Tool Configuration](<./tools_configuration.md>)
+- [Environment Variables](<./environment_variables.md>)
 
 ## Configuration Entry Points
 
@@ -79,6 +79,6 @@ When the model has implemented the `fully_shard` interface itself, this function
 is the Mixin class for FSDP2 configuration parsing and strategy implementation in the MM repository. Its main logic is in the `fully_shared` interface, which includes `_pre_fully_shared`, `_fully_shared`, and `_post_fully_shared`.
 
 - `_pre_fully_shared`: reads `fsdp2_config.yaml` and parses it into `FSDPConfig` and `config`.
-- Creates `device_mash`
+- Creates `device_mash`.
 - `_fully_shared`: applies FSDP2-related wrappers.
 - `_post_fully_shared`: includes `init_weight`, `meta_init`, etc.

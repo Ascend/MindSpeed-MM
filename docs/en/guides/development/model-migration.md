@@ -26,7 +26,7 @@ Taking GPU as an example, the reasons why model migration to an NPU requires ada
 
 - Differences in hardware characteristics and performance features: 
 Since NPUs and GPUs have different hardware characteristics and performance features, 
-models may require further performance debugging and optimization on NPUs to fully leverage its potential.
+models may require further performance debugging and optimization on NPUs to fully leverage their potential.
 
 - Differences in computing architecture: 
 NVIDIA GPUs utilize the parallel computing architecture CUDA (Compute Unified Device Architecture), 
@@ -38,6 +38,7 @@ To support NPUs, the `Megatron-LM` framework needs to be adapted through `MindSp
 ## Overall Workflow of Model Migration
 
 The general model migration and adaptation method can be divided into four phases: migration analysis, model migration, accuracy debugging, and performance tuning. The overall workflow is shown in the following figure.
+
 ![alt text](../../../../sources/images/migration_guide/migration_process1_en.png)
 
 ## Migration Analysis
@@ -56,11 +57,11 @@ Currently known unsupported scenarios:
 Model migration using DP (Data Parallelism) mode is not supported. If your training script contains the `torch.nn.parallel.DataParallel` interface, which is not supported on the NPU platform, manually modify it to the `torch.nn.parallel.DistributedDataParallel` interface to perform multi-device training. Notice that the original script must run successfully in a GPU environment based on Python 3.10 or later.
 The FusedAdam optimizer in the APEX library currently cannot be migrated using automatic migration or the PyTorch GPU2Ascend tool. You need to perform a manual migration by referring to [apex.optimizers](https://gitcode.com/Ascend/apex#apexoptimizers).
 The migration of the bmtrain framework is not supported. 
-bitsandbytes is now supported for installation on Ascend. For details, click [Supported Backends](https://github.com/bitsandbytes-foundation/bitsandbytes/blob/main/docs/source/installation.mdx#supported-backendsmulti-backend-supported-backends) for reference.
-Only NF4 quantization/dequantization migration is supported for LLM QLoRA fine-tuning; other features are not yet supported.
+bitsandbytes is now supported for installation on Ascend. For details, click [Supported Backends](https://github.com/bitsandbytes-foundation/bitsandbytes/blob/main/docs/source/installation.mdx#supported-backendsmulti-backend-supported-backends) for reference. Currently, only NF4 quantization/dequantization migration is supported for LLM QLoRA fine-tuning; other features are not yet supported.
 Interfaces related to the HybridAdam optimizer in the third-party library ColossalAI cannot be migrated.
 xFormers training is not natively supported at this time. If you require the migration of the FlashAttentionScore fusion operator from xFormers, refer to the related content in the Ascend community.
-The grouped_gemm library cannot be installed on NPUs, while composer can. However, composer has not been adapted for NPUs, so it cannot be used.
+The grouped_gemm library cannot be installed on NPUs.
+The composer library can be installed on NPUs, but it has not been adapted for NPUs and cannot be used.
 
 ## Model Migration
 
@@ -88,9 +89,9 @@ MindSpeed MM provides multiple performance tuning methods, including computation
 
 **First-level Pipeline Optimization**
 
-By primarily migrating some operator adaptation tasks to the second-level pipeline, it balances the load between the two pipeline levels and reduces the dequeue wake-up time.
+First-level pipeline optimization is a general and effective optimization method. By primarily migrating some operator adaptation tasks to the second-level pipeline, it balances the load between the two pipeline levels and reduces the dequeue wake-up time.
 
-**How to Enable**
+How to Enable
 
 This feature can be configured through environment variables and is generally used in network scenarios that are severely host-bound.
 
@@ -106,7 +107,7 @@ In PyTorch training or inference scenarios, you can control the processor affini
 
 The core binding schemes are as follows:
 
-- Coarse-grained core binding: Binds all tasks to the CPU cores of the NUMA node corresponding to the NPU, avoiding memory access across NUMA nodes.Custom core binding on top of coarse-grained binding is supported.
+- Coarse-grained core binding: Binds all tasks to the CPU cores of the NUMA node corresponding to the NPU, avoiding memory access across NUMA nodes. Custom core binding on top of coarse-grained binding is supported.
 - Fine-grained core binding: Further optimizes core binding by anchoring the main tasks to a fixed CPU core of the NUMA node, reducing the overhead of inter-core switching.
 
 ```shell
@@ -204,7 +205,7 @@ Here, the Qwen2VL 7B model is used as an example to introduce the MindSpeed MM t
 
 1. Weight Download
 
-    Download the corresponding model weights from the Hugging Face library:
+    Download the corresponding model weights from Hugging Face:
 
     Model address: [Qwen2-VL-7B](https://huggingface.co/Qwen/Qwen2-VL-7B-Instruct/tree/main).
     Save the downloaded model weights to the local `ckpt/hf_path/Qwen2-VL-*B-Instruct` directory. 
@@ -278,8 +279,8 @@ Here, the Qwen2VL 7B model is used as an example to introduce the MindSpeed MM t
 
 >[!NOTE]
 >
-> Currently, it supports reading multiple datasets separated by `,` (do not add spaces) by modifying `dataset_param->basic_parameters->dataset` in `data.json`: 
-dataset_param->basic_parameters->dataset
+> Currently, it supports reading multiple datasets separated by `,` (do not add spaces) by modifying `dataset_param->basic_parameters->dataset` 
+in `data.json`: change `"./data/mllm_format_llava_instruct_data.json"` 
 to `"./data/mllm_format_llava_instruct_data.json,./data/mllm_format_llava_instruct_data2.json"`.
 > Also, note the configuration of `dataset_param->basic_parameters->max_samples` in `data.json`. This limits the data read to only `max_samples` entries, allowing for quick functional verification. For formal model training, you can remove this parameter to read all the data.
 
@@ -334,4 +335,4 @@ The adjustment methods are as follows:
 `NPUS_PER_NODE`: number of devices used on each machine, which can be set as needed. It is usually 1-8, and for some types of machines it can be 1-16;
 `MASTER_ADDR`: in multi-node scenarios, specifies the IP address of the master node for inter-node communication. For example, you can set `MASTER_ADDR` to 12.34.56.78, and set all other nodes to the same IP address;
 `NNODES`: number of nodes. If 2 machines are used, set it to 2;
-`NODE_RANK`: rank of the current node. The master node is 0 and the other nodes increase in sequence. If 2 machines are used, the master node is 0, and the secondary node is 1.
+`NODE_RANK`: rank of the current node. The rank of the master node is 0 and the ranks of other nodes increase in sequence. If 2 machines are used, the rank of the master node is 0, and the rank of the secondary node is 1.
