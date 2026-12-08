@@ -141,7 +141,8 @@ class Mistral3Converter(DcpConverter):
             save_dir=Path(save_dir),
             model_assets_dir=Path(model_assets_dir),
             select_key_convert_func=select_key_convert_func,
-            state_dict_convert_func=state_dict_convert_func
+            state_dict_convert_func=state_dict_convert_func,
+            trust_remote_code=True
         )
 
     def lora_hf_to_dcp(

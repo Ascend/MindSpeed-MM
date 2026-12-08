@@ -29,9 +29,12 @@ def hf_to_dcp(
     hf_dir: str,
     dcp_dir: str,
     num_workers: int = 0,
+    trust_remote_code: bool = False,
 ) -> None:
     """Convert a Hugging Face checkpoint to DCP with an optional weight pipeline."""
-    weight_transform = build_weight_transform(model_id, hf_dir=hf_dir)
+    weight_transform = build_weight_transform(
+        model_id, hf_dir=hf_dir, trust_remote_code=trust_remote_code
+    )
     hf_to_dcp_sharded(
         hf_dir=hf_dir,
         dcp_dir=dcp_dir,
@@ -48,15 +51,19 @@ def dcp_to_hf(
     to_bf16: bool = False,
     num_workers: int = 0,
     keep_origin_mtp_weights: bool = False,
+    trust_remote_code: bool = False,
 ) -> None:
     """Convert a DCP checkpoint to Hugging Face with an optional weight pipeline."""
-    weight_transform = build_weight_transform(model_id, hf_dir=origin_hf_dir)
+    weight_transform = build_weight_transform(
+        model_id, hf_dir=origin_hf_dir, trust_remote_code=trust_remote_code
+    )
     merge_dcp_to_hf_sharded(
         load_dir=dcp_dir,
         save_dir=hf_dir,
         model_assets_dir=origin_hf_dir,
         select_key_convert_func=lambda key: f"model.{key}",
         weight_transform=weight_transform,
+        trust_remote_code=trust_remote_code,
         to_bf16=to_bf16,
         num_workers=num_workers,
     )
@@ -77,6 +84,9 @@ def main() -> None:
     parser.add_argument("--to_bf16", action="store_true", help="Convert exported HF weights to BF16.")
     parser.add_argument("--keep_origin_mtp_weights", action="store_true", help="Keep original MTP weights if absent in DCP.")
     parser.add_argument("--num_workers", type=int, default=0, help="Parallel shard workers; 0 means serial.")
+    parser.add_argument("--trust_remote_code", action="store_true",
+                        help="Allow custom modeling files when loading HF config and processor. "
+                             "Off by default; enable only for models whose HF assets contain a reviewed auto_map.")
     parser.add_argument("--plugin", nargs="*", default=None,
                         help="Optional plugin packages to import before conversion, so models can register "
                              "their weight transform pipelines (e.g. mindspeed_mm/fsdp/models/wan2_2).")
@@ -93,6 +103,7 @@ def main() -> None:
             hf_dir=args.hf_dir,
             dcp_dir=args.dcp_dir,
             num_workers=args.num_workers,
+            trust_remote_code=args.trust_remote_code,
         )
     else:
         if args.origin_hf_dir is None:
@@ -105,6 +116,7 @@ def main() -> None:
             to_bf16=args.to_bf16,
             keep_origin_mtp_weights=args.keep_origin_mtp_weights,
             num_workers=args.num_workers,
+            trust_remote_code=args.trust_remote_code,
         )
 
 

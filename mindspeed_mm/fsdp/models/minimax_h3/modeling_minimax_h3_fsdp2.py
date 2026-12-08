@@ -50,10 +50,10 @@ class MiniMaxH3TrainingOutput:
 
 
 class _MiniMaxH3WeightTransform(WeightTransformPipeline):
-    def __init__(self, hf_dir=None, mtp_num_layers=None):
+    def __init__(self, hf_dir=None, mtp_num_layers=None, trust_remote_code=None):
         # MiniMax-H3 uses identity key mapping. Accept the common loader
         # constructor contract even though neither argument is needed here.
-        del hf_dir, mtp_num_layers
+        del hf_dir, mtp_num_layers, trust_remote_code
         super().__init__()
 
     def hf_to_dcp(self, key, tensor):

@@ -590,6 +590,7 @@ class TrainEngine:
             enable_lora=args.training.lora.enable,
             model_id=args.model.model_id,
             mtp_num_layers=args.model.mtp_num_layers,
+            trust_remote_code=args.model.trust_remote_code,
         )
 
         if not release:
@@ -694,6 +695,7 @@ class TrainEngine:
             model_assets_dir=args.model.model_name_or_path,
             model_id=args.model.model_id,
             mtp_num_layers=args.model.mtp_num_layers,
+            trust_remote_code=args.model.trust_remote_code,
         )
 
         # Synchronize all processes after saving

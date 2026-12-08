@@ -292,7 +292,7 @@ def merge_dcp_to_hf_sharded(
     model_assets_dir: str | Path,
     select_key_convert_func: Optional[callable],
     weight_transform=None,
-    trust_remote_code: bool = True,
+    trust_remote_code: bool = False,
     to_bf16: bool = False,
     num_workers: int = 0,
 ):

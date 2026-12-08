@@ -47,6 +47,7 @@ data:
 
 model:
   model_id: magihuman
+  trust_remote_code: true
   model_name_or_path: &MAGIHUMAN_CKPT <本地权重路径>   # MagiHuman base 分片 safetensors 目录
   checkpoint_path: *MAGIHUMAN_CKPT
   enable_gradient_checkpointing: false       # recompute 由 features.recompute_plan 驱动

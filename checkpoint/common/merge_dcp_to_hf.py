@@ -198,14 +198,15 @@ def merge_dcp_to_hf(
     save_dir: str | Path,
     model_assets_dir: DirectoryPath,
     prefix: str = "",
+    trust_remote_code: bool = False,
 ):
     """
     Load model in torch DCP format and save in Hugging Face format.
     """
     state_dict = load_dcp_state_dict(load_dir)
 
-    config = AutoConfig.from_pretrained(str(model_assets_dir))
-    processor = AutoProcessor.from_pretrained(str(model_assets_dir), trust_remote_code=True)
+    config = AutoConfig.from_pretrained(str(model_assets_dir), trust_remote_code=trust_remote_code)
+    processor = AutoProcessor.from_pretrained(str(model_assets_dir), trust_remote_code=trust_remote_code)
 
     save_path = Path(save_dir)
     config.save_pretrained(save_path)
@@ -229,7 +230,7 @@ def merge_dcp_to_hf_sharded(
     model_assets_dir: DirectoryPath,
     select_key_convert_func: Optional[callable],
     state_dict_convert_func: Optional[callable],
-    trust_remote_code: bool = True,
+    trust_remote_code: bool = False,
     num_workers: int = 0,
 ):
     """
@@ -326,6 +327,7 @@ if __name__ == "__main__":
     parser.add_argument("--prefix", type=str, default="", help="Key prefix for state dict (e.g., 'model.')")
     parser.add_argument("--sharded", action="store_true", help="Enable sharded conversion to reduce memory usage (process one shard at a time)")
     parser.add_argument("--num-workers", type=int, default=0, help="Number of parallel workers for sharded conversion. Default is 0 (serial execution).")
+    parser.add_argument("--trust-remote-code", action="store_true", help="Allow custom modeling files when loading config and processor. Off by default; enable only for models whose model_assets_dir contains a reviewed auto_map.")
 
     args = parser.parse_args()
 
@@ -340,6 +342,7 @@ if __name__ == "__main__":
                 (k[len(args.prefix):] if k.startswith(args.prefix) else k): v
                 for k, v in sd.items()
             },
+            trust_remote_code=args.trust_remote_code,
             num_workers=args.num_workers
         )
     else:
@@ -348,5 +351,6 @@ if __name__ == "__main__":
             save_dir=args.save_dir,
             model_assets_dir=args.model_assets_dir,
             prefix=args.prefix,
+            trust_remote_code=args.trust_remote_code,
         )
     print(f"Merge to HF format success! Saved to: {args.save_dir}")

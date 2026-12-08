@@ -199,7 +199,8 @@ class Qwen35Converter(Converter):
             model_assets_dir=Path(origin_hf_dir),
             select_key_convert_func=lambda key: f"model.{dcp_prefix}" + key,
             state_dict_convert_func=state_dict_convert_func,
-            num_workers=num_workers
+            num_workers=num_workers,
+            trust_remote_code=True
         )
         mtp_state_dict = None
 

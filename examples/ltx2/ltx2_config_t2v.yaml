@@ -55,6 +55,7 @@ data:
 
 model:
   model_id: ltx2
+  trust_remote_code: true
   model_name_or_path: &LTX2_CHECKPOINT /home/data/LTX_2/ltx-2-19b-dev.safetensors
   checkpoint_path: *LTX2_CHECKPOINT
   transformer:

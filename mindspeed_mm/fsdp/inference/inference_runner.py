@@ -122,6 +122,7 @@ class InferenceRunner:
                 path=load_path,
                 state={"model": model},
                 model_id=args.model.model_id,
+                trust_remote_code=args.model.trust_remote_code,
             )
 
         model.eval()

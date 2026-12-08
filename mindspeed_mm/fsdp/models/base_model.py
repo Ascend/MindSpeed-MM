@@ -127,7 +127,7 @@ class GenerativeBaseModel(BaseModel):
                 weight_transform = None
                 if model_type is not None:
                     weight_transform = build_weight_transform(
-                        model_type, hf_dir=ckpt_path
+                        model_type, hf_dir=ckpt_path, trust_remote_code=True
                     )
                 # Raises on failure: silently falling back to random
                 # initialization would train from garbage weights.

@@ -208,9 +208,13 @@ def split_moe_expert_weights(
     return result
 
 
-def build_weight_transform(model_id: str, hf_dir: str) -> Optional["WeightTransformPipeline"]:
+def build_weight_transform(
+    model_id: str, hf_dir: str, trust_remote_code: bool = False
+) -> Optional["WeightTransformPipeline"]:
     transform_cls = WEIGHT_TRANSFORM_PIPELINES.get(model_id)
-    return transform_cls(hf_dir=hf_dir) if transform_cls is not None else None
+    if transform_cls is None:
+        return None
+    return transform_cls(hf_dir=hf_dir, trust_remote_code=trust_remote_code)
 
 
 class WeightTransformPipeline(ABC):
@@ -268,8 +272,16 @@ class KimiK31WeightTransformPipeline(WeightTransformPipeline):
     _EXPERT_RE = re.compile(
         r'^language_model\.model\.layers\.(\d+)\.block_sparse_moe\.experts\.(\d+)\.(w[123])\.weight$')
 
-    def __init__(self, hf_dir: str, mtp_num_layers: Optional[int] = None) -> None:
+    def __init__(
+        self,
+        hf_dir: str,
+        mtp_num_layers: Optional[int] = None,
+        trust_remote_code: bool = False,
+    ) -> None:
         super().__init__()
+        # The config is read as plain JSON, so no custom modeling file can be
+        # executed; the switch is accepted only to keep the pipeline interface
+        # uniform with build_weight_transform().
         self.hf_dir = Path(hf_dir).resolve()
         with (self.hf_dir / 'config.json').open(encoding='utf-8') as stream:
             self.config = json.load(stream)
@@ -465,9 +477,10 @@ class Qwen35WeightTransformPipeline(WeightTransformPipeline):
         self,
         hf_dir: str,
         mtp_num_layers: Optional[int] = None,
+        trust_remote_code: bool = False,
     ) -> None:
         super().__init__()
-        config = AutoConfig.from_pretrained(hf_dir, trust_remote_code=True)
+        config = AutoConfig.from_pretrained(hf_dir, trust_remote_code=trust_remote_code)
         text_config = getattr(config, "text_config", config)
         self.expert_weight_patterns = [
             r"model\.language_model\.layers\.\d+\.mlp\.experts\.gate_up_proj",
@@ -579,9 +592,14 @@ class Glm53FlashWeightTransformPipeline(WeightTransformPipeline):
     MLP_ORDER = ("gate", "up")
     MLP_RE = re.compile(r"^(?P<prefix>.*)\.(?P<which>gate|up)_proj\.weight$")
 
-    def __init__(self, hf_dir: str, mtp_num_layers: Optional[int] = None) -> None:
+    def __init__(
+        self,
+        hf_dir: str,
+        mtp_num_layers: Optional[int] = None,
+        trust_remote_code: bool = False,
+    ) -> None:
         super().__init__()
-        config = AutoConfig.from_pretrained(hf_dir, trust_remote_code=True)
+        config = AutoConfig.from_pretrained(hf_dir, trust_remote_code=trust_remote_code)
         text_config = getattr(config, "text_config", config)
 
         num_experts = getattr(text_config, "n_routed_experts", 0)
@@ -816,6 +834,7 @@ class MagiHumanWeightTransformPipeline(WeightTransformPipeline):
         self,
         hf_dir: str,
         mtp_num_layers: Optional[int] = None,
+        trust_remote_code: bool = False,
     ) -> None:
         super().__init__()
         # Imported lazily: the model package triggers `@model_register` on import,

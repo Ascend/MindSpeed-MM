@@ -41,6 +41,7 @@ data:
 
 model:
   model_id: ltx2_3
+  trust_remote_code: true
   model_name_or_path: /path/to/LTX-2.3
   checkpoint_path: &LTX2_3_CHECKPOINT /path/to/LTX-2.3/ltx-2.3-22b-dev.safetensors
   load_embeddings_processor: true

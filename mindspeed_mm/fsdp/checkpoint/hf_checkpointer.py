@@ -66,6 +66,7 @@ class HuggingFaceCheckpointer(CheckpointerBase):
         lora_alpha: Optional[int] = None,
         lora_rank: Optional[int] = None,
         mtp_num_layers: Optional[int] = None,
+        trust_remote_code: bool = False,
         **kwargs,
     ) -> None:
         """
@@ -76,6 +77,7 @@ class HuggingFaceCheckpointer(CheckpointerBase):
             iteration: global steps, used to create the iter_xxxxxxx checkpoint directory
             save_ckpt_dtype: optional dtype to cast floating-point model weights before saving
             model_assets_dir: original huggingface checkpoint directory used to copy config, processor and shard mapping
+            trust_remote_code: whether to allow custom modeling files when loading config and processor
             model_id: model id used to select model-specific weight transform pipeline
             enable_lora: whether to normalize PEFT base-layer keys before saving
             lora_alpha: LoRA scaling numerator used for merged HF export
@@ -96,7 +98,15 @@ class HuggingFaceCheckpointer(CheckpointerBase):
             with open(safetensor_idx_path, "r", encoding="utf-8") as f:
                 fqn_to_filename_mapping = json.load(f)["weight_map"]
         transform_cls = WEIGHT_TRANSFORM_PIPELINES.get(model_id, None)
-        weight_transform = transform_cls(hf_dir=model_assets_dir, mtp_num_layers=mtp_num_layers) if transform_cls else None
+        weight_transform = (
+            transform_cls(
+                hf_dir=model_assets_dir,
+                mtp_num_layers=mtp_num_layers,
+                trust_remote_code=trust_remote_code,
+            )
+            if transform_cls
+            else None
+        )
         save_state = get_model_save_state(model = state["model"], enable_lora=enable_lora)
 
         # Merge LoRA weights into base weights.
@@ -216,8 +226,8 @@ class HuggingFaceCheckpointer(CheckpointerBase):
             else:
                 logger.info(f"Model weights saved at {os.path.join(checkpoint_dir, weights_name)}.")
 
-            config = AutoConfig.from_pretrained(model_assets_dir, trust_remote_code=True)
-            processor = AutoProcessor.from_pretrained(model_assets_dir, trust_remote_code=True)
+            config = AutoConfig.from_pretrained(model_assets_dir, trust_remote_code=trust_remote_code)
+            processor = AutoProcessor.from_pretrained(model_assets_dir, trust_remote_code=trust_remote_code)
             config.save_pretrained(checkpoint_dir)
             processor.save_pretrained(checkpoint_dir)
 
@@ -241,6 +251,7 @@ class HuggingFaceCheckpointer(CheckpointerBase):
         enable_lora: bool = False,
         model_id=None,
         mtp_num_layers: Optional[int] = None,
+        trust_remote_code: bool = False,
         **kwargs,
     ) -> bool:
         """
@@ -253,6 +264,9 @@ class HuggingFaceCheckpointer(CheckpointerBase):
             enable_lora: whether to enable LoRA checkpoint loading logic
             model_id: model id used to select model-specific weight transform pipeline
             mtp_num_layers: number of MTP layers
+            trust_remote_code: whether to allow custom modeling files when the weight
+                transform pipeline reads the config; defaults to False and must be
+                enabled explicitly to restore the pre-hardening behaviour
         return:
             release (bool): whether the loaded checkpoint is a "release" checkpoint
         """
@@ -266,7 +280,15 @@ class HuggingFaceCheckpointer(CheckpointerBase):
                 cfg = json.load(f)
         tcfg = cfg.get("text_config", cfg)
         transform_cls = WEIGHT_TRANSFORM_PIPELINES.get(model_id, None)
-        weight_transform = transform_cls(hf_dir=path, mtp_num_layers=mtp_num_layers) if transform_cls else None
+        weight_transform = (
+            transform_cls(
+                hf_dir=path,
+                mtp_num_layers=mtp_num_layers,
+                trust_remote_code=trust_remote_code,
+            )
+            if transform_cls
+            else None
+        )
         group_loading = supports_hf_group_loading(weight_transform)
         if group_loading and load_rank0_and_broadcast:
             raise ValueError(

@@ -80,7 +80,7 @@ class GenericDCPConverter(Converter):
         dcp_prefix: str = "",
         hf_prefix: str = "",
         fused_linear_names: List[str] = None,
-        trust_remote_code: bool = True
+        trust_remote_code: bool = False
     ):
         """
         Merges torch-dcp shards and converts them back into standard Hugging Face format.
@@ -127,7 +127,10 @@ class GenericDCPConverter(Converter):
             save_dir=Path(save_dir),
             model_assets_dir=Path(model_assets_dir),
             select_key_convert_func=lambda key: f"model.{dcp_prefix}" + key.removeprefix(hf_prefix),
-            state_dict_convert_func=state_dict_convert_func
+            state_dict_convert_func=state_dict_convert_func,
+            # Keep config and processor on the same policy, otherwise an explicit
+            # opt-in loads config with custom code but the processor without it.
+            trust_remote_code=trust_remote_code,
         )
 
     @staticmethod

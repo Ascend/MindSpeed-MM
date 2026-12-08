@@ -90,6 +90,7 @@ data:
 
 model:
   model_id: wan2_2_container
+  trust_remote_code: true
   task: t2v
   models:
     ae:
