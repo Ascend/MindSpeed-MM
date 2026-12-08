@@ -25,7 +25,7 @@ This solution builds on two fundamental features: recomputation and async activa
 
 A schematic diagram of this approach is shown below.
 
-<img src="../../../../sources/images/chunkmbs_en.png" alt="chunkmbs" style="zoom:30%;" />
+![chunkmbs](../../../../sources/images/chunkmbs_en.png)
 
 With the same GBS, setting `micro_batch_size` to MBS and the number of gradient accumulation steps (`gradient_accumulation_steps`) to `GBS/(DP*MBS)` requires unsharding each block's parameters in every gradient accumulation step; however, with this feature enabled, a typical usage is to set `micro_batch_size` to `GBS/DP` (that is, GBS when DP=1), set gradient accumulation to 1, and set `chunkmbs_plan.chunk_mbs` to the original MBS (that is, the size of each micro-batch before merging), so that each model parameter update only requires one parameter unsharding per block, greatly reducing communication time. On the Qwen3.5 35B model, the measured end-to-end performance gain is approximately 5%.
 

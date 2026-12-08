@@ -274,7 +274,7 @@ Exploiting this locality, the industry has designed various sequence parallelism
 - Ulysses sequence parallelism
 
   - Gain: partitions computation and activation memory across devices at the partitioned stages according to the heads in attention computation and the sequence dimension of other computations, reducing dynamic memory usage.
-  - Cost: increases communication volume; the CP size must be divisible by the number of heads.
+  - Cost: increases communication volume; the number of attention heads must be divisible by the CP size.
 
 - RingAttention sequence parallelism
 
@@ -310,7 +310,7 @@ However, because each model is implemented differently, the specific algorithms 
 Another way to address the VAE activation bottleneck is to enable tiling. Mature tiling algorithms already exist in the industry.
 VAE tiling saves memory by splitting the image into multiple smaller overlapping tiles and processing one tile at a time instead of processing the whole image at once.
 
-> **Note**
+> [!NOTE]
 >
 > Tiling does not significantly degrade generation quality, but it is not equivalent to the original computation.
 
@@ -345,7 +345,7 @@ for i in range(len(caches)):
 
 We have made asynchronous optimizations for offloading in some scenarios. See the async offload feature document.
 
-> **Note**
+> [!NOTE]
 >
 > Note that torch's tensor lifecycle management reuses Python's reference management, so when offloading you must ensure that the references to the offloaded tensor have been cleared; otherwise the space will not be reclaimed.
 

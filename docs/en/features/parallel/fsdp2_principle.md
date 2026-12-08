@@ -10,7 +10,7 @@ PyTorch Fully Sharded Data Parallel (FSDP) aims to provide a high-performance ea
 
 Based on the above limitations, FSDP2 removes FlatParameter and uses DTensors sharded along dimension 0 to represent sharded parameters, which supports convenient operations on individual parameters, sharded state dicts without communication, and a simpler initialization process. In addition, FSDP2 implements an improved memory management system that reduces and makes device memory usage deterministic by avoiding the use of recordStream, without any host synchronization.
 
-<div align="center"><img src="../../../../sources/images/features/fsdp2/compare_fsdp1_fsdp2.png" width="70%"></div>
+![compare_fsdp1_fsdp2](../../../../sources/images/features/fsdp2/compare_fsdp1_fsdp2.png)
 
 ## Core Mechanism
 
@@ -23,7 +23,7 @@ Based on the above limitations, FSDP2 removes FlatParameter and uses DTensors sh
 
 3. **Bottom-up grouping strategy**: In complex models, `fully_shard` should be applied in a bottom-up order. For example, apply `fully_shard` to each TransformerLayer first and then to the root model.
 
-<div align="center"><img src="../../../../sources/images/features/fsdp2/fsdp_workflow.png" width="70%"></div>
+![fsdp_workflow](../../../../sources/images/features/fsdp2/fsdp_workflow.png)
 
 ## How to Use
 
@@ -104,9 +104,9 @@ For Llama-7B, FSDP2 achieves a higher MFU than FSDP1, reduces the peak memory by
 
 ## Notes⚠️
 
-1: When FSDP2 training is enabled, the distributed optimizer and its related configurations must be disabled.
+1. When FSDP2 training is enabled, the distributed optimizer and its related configurations must be disabled.
 
-2: When FSDP2 training is enabled, the checkpoint saving format `ckpt-format` of model weights supports only `torch_dist` or `torch_dcp`.
+2. When FSDP2 training is enabled, the checkpoint saving format `ckpt-format` of model weights supports only `torch_dist` or `torch_dcp`.
 
 - When it is set to `torch_dist`, the model must inherit from `MegatronModule` or implement the `sharded_state_dict()` method by itself. In addition, the size of dimension 0 of all weights in the model must be greater than or equal to sharding_size.
 - When it is set to `torch_dcp`, the model must inherit from `MegatronModule` or implement the `state_dict_for_save_checkpoint()` method by itself, and the weight dictionary it returns must be the same as the value returned by `model.state_dict()`.

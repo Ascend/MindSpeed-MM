@@ -120,7 +120,7 @@ profiler_config.json 配置当时可以参考：[采集并解析性能数据（d
     "memory_profile": {
         "enable": false,                           // 是否开启内存采集
         "start_step": 0,                           // 开始录制的步数。训练步数的起始点，0代表初始化过程
-        "end_step": 2,                             // 结束录制的步数。数值为训练步数的起始点，0代表初始化过程
+        "end_step": 2,                             // 结束录制的步数。
         "save_path": "./memory_snapshot",          // 快照文件保存路径
         "dump_ranks": [0],                         // 录制快照的rank列表，从0开始
         "stacks": "all",                           // 堆栈信息录制。可选项：python/all

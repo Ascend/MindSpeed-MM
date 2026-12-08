@@ -11,7 +11,7 @@ $
 W' = W + A \cdot B
 $
 
-![alt text](../../../../sources/images/lora_finetune/lora_model.png)
+![Schematic diagram of the LoRA weight update principle](../../../../sources/images/lora_finetune/lora_model_en.png)
 
    $W'$ is the updated weight, $W$ is the original weight, and $A$ and $B$ are the low-rank matrices to be learned.
 
@@ -31,7 +31,7 @@ For example, you can add the `--lora-target-modules` parameter to the fine-tunin
 ### LoRA Weight Merging
 
 How to merge LoRA weights with the original weights:
-For example, you can set parameters in the merge script `merge_lora` of `Qwen2-VL` to perform the merge, where `base_save_dir`, `lora_save_dir`, and `merge_save_dir` are set to the original weight directory, the LoRA weight directory, and the merged weight save directory, respectively. `use_npu` sets whether to enable NPU acceleration.
+For example, you can set parameters in the merging script `merge_lora` of `Qwen2-VL` to perform merging, where `base_save_dir`, `lora_save_dir`, and `merge_save_dir` are set to the original weight directory, the LoRA weight directory, and the merged weight saving directory respectively, and `use_npu` specifies whether to enable NPU acceleration.
 
 #### Parameter Description
 
@@ -45,14 +45,14 @@ For example, you can set parameters in the merge script `merge_lora` of `Qwen2-V
   LoRA rank, which indicates the dimension of the low-rank matrices. A model with a lower rank uses fewer parameter updates during training, thereby reducing the computation amount and memory consumption. However, a rank that is too low may limit the model's expressiveness.
 
 - `--lora-alpha`
-  Controls the proportion of the influence of the LoRA weights on the original weights; the higher the value, the greater the influence. Generally, `α/r` is kept at 2.
+  Controls the proportion of the LoRA weights' influence on the original weights; the higher the value, the greater the influence. Generally, keep `α/r` at 2.
 
 - `--lora-dropout`
   The `dropout` ratio in the LoRA module. The default value is `0`.
 
 - `--lora-target-modules`
   Select the modules to which LoRA will be added.
-  Optional modules for Mcore models include `linear_qkv`, `linear_proj`, `linear_fc1`, and `linear_fc2`. 
+  For the mcore model, optional modules include: `linear_qkv`, `linear_proj`, `linear_fc1`, `linear_fc2`.
   For the legacy model, optional modules include: `query_key_value`, `dense`, `dense_h_to_4h`, `dense_4h_to_h`. 
   In multimodal scenarios, the appropriate fine-tuning modules should be selected based on the model architecture.
 

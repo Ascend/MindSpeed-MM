@@ -2,10 +2,6 @@
 # <p align="center"> <img src="sources/images/mm_logo.png" height="103px" width="700px"> </p>
 
 <p align="center">
-  <a href="./README.md">简体中文</a> | English
-</p>
-
-<p align="center">
     <a href="./LICENSE">
         <img alt="Badge" src="https://img.shields.io/badge/License-MIT-blue.svg">
     </a>
@@ -211,6 +207,8 @@ MindSpeed MM supports Ascend training hardware such as Atlas 800T A2. The softwa
 | MindSpeed MM Version | MindSpeed Version      | Megatron Version | PyTorch Version  | TorchNPU Version | CANN Version | Python Version            |
 | ---------------- | ------------------ | ------------ | ------------ | ------------- | -------- | --------------------- |
 | master (version under development) | master (version under development)       | Core 0.12.1  | 2.7.1 | version under development       | version under development  | Python3.10            |
+| 26.2.0 (commercial use)   | 26.2.0_core_r0.12.1 | Core 0.12.1  | 2.10.0      | 26.2.0         | 9.2.0    | Python3.12            |
+| 26.1.0 (commercial use)   | 26.1.0_core_r0.12.1 | Core 0.12.1  | 2.7.1       | 26.1.0         | 9.1.0    | Python3.10            |
 | 26.0.0 (commercial use)   | 26.0.0_core_r0.12.1 | Core 0.12.1  | 2.7.1       | 26.0.0         | 9.0.0    | Python3.10            |
 | 2.3.0 (commercial use)    | 2.3.0_core_r0.12.1 | Core 0.12.1  | 2.6.0, 2.7.1 | 7.3.0         | 8.5.0    | Python3.10            |
 | 2.2.0 (commercial use)    | 2.2.0_core_r0.12.1 | Core 0.12.1  | 2.6.0, 2.7.1 | 7.2.0         | 8.3.RC1  | Python3.10            |

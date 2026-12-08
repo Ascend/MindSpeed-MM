@@ -13,12 +13,12 @@ Multimodal large models involve the fusion of multiple modalities. For example, 
 A keyword-driven LR scaling and WD exclusion feature for parameter names is introduced:
 
 1. Keyword matching on parameter names is supported to exclude specified parameters from weight decay, avoiding the optimization deviation of specific parameters (such as norm and bias) caused by WD;
-2. Supports applying a custom LR multiplier to specified parameters (e.g., the vision module of a VLM) by matching parameter names via keywords, enabling fine-grained parameter-level learning rate control.
+2. Applying a custom LR multiplier to specified parameters (e.g., the vision module of a VLM) by matching parameter names via keywords is supported, enabling fine-grained parameter-level learning rate control.
 3. All matching logic uses case-insensitive string matching.
 
-## How to Enable
+## How to Use
 
-This feature is disabled by default. To enable it, add the following arguments to the model launch training script as need. Example:
+This feature is disabled by default. To enable it, add the following arguments to the model launch training script as needed. An example is as follows.
 
 ```shell
 GPT_ARGS="

@@ -40,9 +40,15 @@ This table lists the features released in the current version of MindSpeed MM an
   </tr></thead>
 <tbody>
   <tr>
-    <td class="tg-t1fb" rowspan="6">Parallelism Features</td>
+    <td class="tg-t1fb" rowspan="7">Parallelism Features</td>
     <td class="tg-citn">FSDP2</td>
     <td class="tg-i1fi"><a href="parallel/fsdp2.md">FSDP2</a></td>
+    <td class="tg-fr9f">✓</td>
+    <td class="tg-fr9f">×</td>
+  </tr>
+  <tr>
+    <td class="tg-citn">DDP</td>
+    <td class="tg-i1fi"><a href="parallel/ddp.md">DDP</a></td>
     <td class="tg-fr9f">✓</td>
     <td class="tg-fr9f">×</td>
   </tr>
@@ -90,7 +96,7 @@ This table lists the features released in the current version of MindSpeed MM an
   <tr>
     <td class="tg-t1fb" rowspan="2">Optimization Features</td>
     <td class="tg-citn" rowspan="2">Loss Optimization</td>
-    <td class="tg-i1fi"><a href="optimization/chunkloss.md">Chunk Loss</a></td>
+    <td class="tg-i1fi"><a href="optimization/chunkloss.md">ChunkLoss</a></td>
     <td class="tg-fr9f">✓</td>
     <td class="tg-fr9f">×</td>
   </tr>
@@ -107,7 +113,7 @@ This table lists the features released in the current version of MindSpeed MM an
     <td class="tg-fr9f">✓</td>
   </tr>
   <tr>
-    <td class="tg-jajh"><a href="training_mode/lora_finetune_fsdp2.md">LoRA Fine-tuning (FSDP Backend)</a></td>
+    <td class="tg-jajh"><a href="training_mode/lora_finetune_fsdp2.md">LoRA Fine-tuning (FSDP2 Backend)</a></td>
     <td class="tg-fr9f">✓</td>
     <td class="tg-fr9f">×</td>
   </tr>

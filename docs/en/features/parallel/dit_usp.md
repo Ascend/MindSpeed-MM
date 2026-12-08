@@ -12,7 +12,7 @@ The Ulysses long-sequence parallelism solution is introduced to address the scal
 
 Ulysses partitions individual samples along the sequence dimension across the participating compute devices. Then, before the attention computation, it performs an all-to-all communication operation on the partitioned queries (Q), keys (K), and values (V), so that each compute device receives the complete sequence but only for a non-overlapping subset of the attention heads. This allows the participating compute devices to compute different attention heads in parallel. Finally, Ulysses uses another all-to-all operation to gather results across the attention heads while simultaneously re-partitioning along the sequence dimension.
 
-## How to Enable
+## How to Use
 
 - Use Cases: When the video resolution or frame count is set very large, a single device cannot complete the DiT computation during training, and DiT-RingAttention needs to be enabled.
 
@@ -35,7 +35,7 @@ GPT_ARGS="
 - `--use-cp-send-recv-overlap` is an optional parameter. It is recommended to enable it, as doing so activates the send-receive overlap feature.
 - Ensure that `--context-parallel-size` is divisible by `--ulysses-degree-in-cp` and greater than 1.
   - For example, when `--context-parallel-size` is set to 8, `--ulysses-degree-in-cp` can be set to 2 or 4.
-  - Also, ensure that `--ulysses-degree-in-cp` is divisible by the number of attention heads.
+  - Also, ensure that `num-attention-heads` is divisible by `--ulysses-degree-in-cp`.
 - `--megatron-cp-in-bnsd` is an optional parameter. It is recommended to enable it. Since the default `fa_layout` is `sbh`, enabling it supports computation in the [B, N, S, D] format, which can improve performance.
 - `--attention-mask-type` sets the type of mask used during attention computation. The available options are `general` and `causal`, where `general` indicates full attention, and `causal` indicates causal attention.
 

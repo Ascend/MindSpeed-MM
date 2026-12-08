@@ -13,7 +13,7 @@
 
 1. Basic Validation: The `BaseArguments` base class provides data type validation and dynamic field registration.
 2. Strict Validation: Configuration items defined in `TrainArguments` undergo strict type checking.
-3. Command-line restrictions: Adding multi-level configuration items not defined in `TrainArguments` are not allowed on the command line.
+3. Command-line restrictions: Adding multi-level configuration items not defined in `TrainArguments` is not allowed on the command line.
 4. Parameter Format: Only command-line arguments in the `key=value` format are supported; the `--xxx` format is not supported.
 5. Extension Methods:
    - New `BaseArguments` subclasses can be added by inheriting from `TrainArguments`.
@@ -80,7 +80,7 @@ MyArguments.register_field(
 
 MindSpeed MM provides the `Arguments` class as a base configuration class. It is strongly recommended that you inherit this class when customizing extended configurations to ensure that the configurations required by the framework can be correctly initialized. The `Arguments` class is composed as follows:
 
-<img src="../../sources/images/config/arguments_en.png" width="30%" style="display:block; margin:auto;">
+![arguments](../../sources/images/config/arguments_en.png)
 
 ### ConfigManager
 
@@ -136,7 +136,7 @@ def print_summary(self)
 
 The basic usage is illustrated in the following diagram.
 
-<img src="../../sources/images/config/user_guide_en.png" width="30%" style="display:block; margin:auto;">
+![user_guide](../../sources/images/config/user_guide_en.png)
 
 **Basic Usage**:
 

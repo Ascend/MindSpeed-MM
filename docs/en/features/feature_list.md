@@ -38,9 +38,14 @@ This manual describes the features released in the commercial version of MindSpe
   </tr></thead>
 <tbody>
   <tr>
-    <td class="tg-t1fb" rowspan="9">Parallelism Features</td>
+    <td class="tg-t1fb" rowspan="10">Parallelism Features</td>
     <td class="tg-citn">FSDP2</td>
     <td class="tg-i1fi"><a href="parallel/fsdp2.md">FSDP2</a></td>
+
+  </tr>
+  <tr>
+    <td class="tg-citn">DDP</td>
+    <td class="tg-i1fi"><a href="parallel/ddp.md">DDP</a></td>
 
   </tr>
   <tr>
@@ -115,7 +120,7 @@ This manual describes the features released in the commercial version of MindSpe
   <tr>
     <td class="tg-t1fb" rowspan="7">Optimization Features</td>
     <td class="tg-citn" rowspan="2">Loss Optimization</td>
-    <td class="tg-i1fi"><a href="optimization/chunkloss.md">Chunk Loss</a></td>
+    <td class="tg-i1fi"><a href="optimization/chunkloss.md">ChunkLoss</a></td>
 
   </tr>
   <tr>

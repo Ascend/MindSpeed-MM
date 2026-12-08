@@ -136,7 +136,7 @@ Because different samples take different amounts of time to preprocess, the orde
    - `_preprocess_item()` may return a `processed_items` list, representing a set of training samples generated from a single raw sample after preprocessing.
    - Once the main iterator hits a certain `sequence_idx`, it first outputs this group of `processed_items` in full, and then advances to the next `sequence_idx`. Therefore, even if one-to-many expansion occurs during the preprocessing stage, the derived results of different original samples will not interleave with each other.
 
-The following uses a two-rank example for illustration, assuming the original sample stream is `s0, s1, s2, s3, s4, s5` with a DP size is 2:
+The following uses a two-rank example for illustration, assuming the original sample stream is `s0, s1, s2, s3, s4, s5` with a DP size of 2.
 
 - After outer-layer sharding, rank 0 sees only `s0, s2, s4`, which are renumbered within this rank as `sequence_idx = 0, 1, 2`.
 - After outer-layer sharding, rank 1 sees only `s1, s3, s5`, which are likewise renumbered within this rank as `sequence_idx = 0, 1, 2`.

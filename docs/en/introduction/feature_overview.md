@@ -304,13 +304,13 @@
                     <tr>
                         <td rowspan="10" class="category-cell">Parallel Features</td>
                         <td rowspan="1" class="subcategory-cell">FSDP2</td>
-                        <td class="feature-name">FSDP2</td>
+                        <td class="feature-name"><a href="">FSDP2</a></td>
                         <td class="status-cell"><span class="status-released">Released</span></td>
                     </tr>
                     <!-- Parallel Features - TP Parallelism -->
                     <tr>
                         <td rowspan="1" class="subcategory-cell">TP Parallelism</td>
-                        <td class="feature-name">tensor-parallel</td>
+                        <td class="feature-name"><a href="">tensor-parallel</a></td>
                         <td class="status-cell"><span class="status-released">Released</span></td>
                     </tr>
                     <!-- Parallel Features - PP Parallelism -->
@@ -330,25 +330,25 @@
                     <!-- Parallel Features - Sequence Parallelism -->
                     <tr>
                         <td rowspan="4" class="subcategory-cell">Sequence Parallelism</td>
-                        <td class="feature-name">Ulysses</td>
+                        <td class="feature-name"><a href="../features/parallel/ulysses.html">Ulysses</a></td>
                         <td class="status-cell"><span class="status-released">Released</span></td>
                     </tr>
                     <tr>
-                        <td class="feature-name">RingAttention</td>
+                        <td class="feature-name"><a href="../features/parallel/ringAttention.md">RingAttention</a></td>
                         <td class="status-cell"><span class="status-released">Released</span></td>
                     </tr>
                     <tr>
-                        <td class="feature-name">USP</td>
+                        <td class="feature-name"><a href="../features/parallel/unified_SP.md">USP</a></td>
                         <td class="status-cell"><span class="status-released">Released</span></td>
                     </tr>
                     <tr>
-                        <td class="feature-name">TP-SP</td>
+                        <td class="feature-name"><a href="../features/parallel/tp_sp.md">TP-SP</a></td>
                         <td class="status-cell"><span class="status-released">Released</span></td>
                     </tr>
                     <!-- Parallel Features - Heterogeneous Parallelism -->
                     <tr>
                         <td rowspan="1" class="subcategory-cell">Heterogeneous Parallelism</td>
-                        <td class="feature-name">hetero-parallel</td>
+                        <td class="feature-name"><a href="">hetero-parallel</a></td>
                         <td class="status-cell"><span class="status-released">Released</span></td>
                     </tr>
                     <!-- Memory Optimization - Recomputation -->
@@ -361,14 +361,14 @@
                     <!-- Memory Optimization - Offload -->
                     <tr>
                         <td class="subcategory-cell">Offload</td>
-                        <td class="feature-name">async offload</td>
+                        <td class="feature-name"><a href="">async offload</a></td>
                         <td class="status-cell"><span class="status-released">Released</span></td>
                     </tr>
                     <!-- Data Optimization - Load Balancing -->
                     <tr>
                         <td rowspan="1" class="category-cell">Memory Optimization</td>
                         <td class="subcategory-cell">Load Balancing</td>
-                        <td class="feature-name">Online Data Reordering</td>
+                        <td class="feature-name"><a href="">Online Data Rearrange</a></td>
                         <td class="status-cell"><span class="status-released">Released</span></td>
                     </tr>
                 </tbody>

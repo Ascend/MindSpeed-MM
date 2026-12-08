@@ -10,14 +10,25 @@ This guide helps users implement low-precision training (such as MXFP8) based on
 improving training efficiency and memory utilization. By configuring the quantization configuration (`QuantizeConfig`) and the low-precision all-gather mode, communication overhead and memory usage can be significantly reduced while maintaining model precision, making it suitable for large-model training scenarios.
 
 ## Prerequisites
- 
-FSDPTurbo must be installed before use:
- 
+
+Low-precision quantization depends on FSDPTurbo and torchao/torchao-ascend, which must be installed before use.
+
 ```bash
+# 1. Install FSDPTurbo (the quantization converters of MindSpeed MM are registered by it)
 git clone https://gitcode.com/Ascend/FSDPTurbo.git
 cd FSDPTurbo
 pip install -e .
+cd ..
+
+# 2. Install torchao and torchao-ascend (low-precision quantization kernel implementations)
+pip install torchao==0.18.0
+git clone --depth 1 -b TorchAO-Ascend-CI-1114 https://gitcode.com/Ascend/torchao-ascend.git
+cd torchao-ascend
+pip install -e . --no-build-isolation --no-deps
+cd ..
 ```
+
+> Note: FSDPTurbo is responsible for converter registration and quantization interfaces, and `torchao-ascend` provides the `torchao_npu` quantization kernels; both must be installed. The pyproject of `torchao-ascend` declares `torch>=2.11.0`. If the current environment uses torch 2.10, keep `--no-deps` to avoid upgrading torch; for a brand-new environment, it is recommended to use a version that matches torch/torch-npu 2.11.
 
 ## How to Use
 

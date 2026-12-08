@@ -7,6 +7,7 @@ Sequence Parallelism (SP) is a parallelization technique designed for long-seque
 ## Solution
 
 SP primarily operates on the Dropout and LayerNorm modules within the TransformerLayer, performing non-uniform partitioning of data along the sequence dimension.
+
 ![sp](../../../../sources/images/sp.png)
 
 ## How to Use

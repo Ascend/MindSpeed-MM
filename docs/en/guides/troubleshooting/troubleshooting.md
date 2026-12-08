@@ -97,13 +97,13 @@ This document provides troubleshooting methods for common MindSpeed MM issues by
 2. **Hyperparameter check**
    - Verify that the learning rate is set reasonably.
    - Verify that the warmup strategy is configured correctly.
-   - Verify that the batch size is too large or too small.
+   - Verify whether the batch size is too large or too small.
 3. **Weight check**
    - Verify that pretrained weights are used for initialization.
-   - Verify that weight conversion is correct (verify that whether the TP/PP configurations are consistent).
+   - Verify that weight conversion is correct (verify that the TP/PP configurations are consistent).
 4. **Precision check**
    - Verify that BF16 mixed precision training is used.
-   - Verify that `NaN` or `Inf` values exist.
+   - Verify whether `NaN` or `Inf` values exist.
 
 ### NPU Out of Memory (OOM)
 
@@ -272,7 +272,8 @@ When an error occurs during training but the specific location cannot be identif
 export ASCEND_LAUNCH_BLOCKING=1
 ```
 
-> **Warning**: Synchronous mode severely impacts performance. Use it only for debugging, and it must be disabled in production environments.
+> [!WARNING]
+> Synchronous mode severely affects performance. Use it only during debugging, and be sure to disable it in production environments.
 
 ### Enabling Autograd Anomaly Detection
 
@@ -287,7 +288,8 @@ The FSDP2 environment variable manager converts this environment variable into a
 `torch.autograd.set_detect_anomaly(True)` before model execution. When an exception occurs during backward propagation, the log contains the call stack of the corresponding
 forward computation. The default is `false` when it is not set.
 
-> **Warning**: Autograd anomaly detection significantly degrades training performance. It is only for problem localization, and it must be disabled for formal training.
+> [!WARNING]
+> Autograd anomaly detection significantly degrades training performance. Use it only for problem localization, and be sure to disable it during formal training.
 
 ### Enabling NPU Feature Value Detection
 
@@ -309,7 +311,8 @@ export ASCEND_GLOBAL_LOG_LEVEL=0  # DEBUG, output the most detailed logs
 export ASCEND_SLOG_PRINT_TO_STDOUT=1  # Print logs directly to the terminal
 ```
 
-> **Note**: DEBUG-level logs generate heavy traffic and affect training performance. Enable them only briefly while troubleshooting issues.
+> [!NOTE]
+> DEBUG-level logs generate a large amount of traffic and affect training performance. Enable them only briefly when troubleshooting.
 
 ### Using Profiling Tool
 

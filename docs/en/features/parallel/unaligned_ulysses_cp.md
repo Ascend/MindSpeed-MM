@@ -6,7 +6,8 @@ Context Parallelism (CP) is a parallelization technique designed for long-sequen
 
 ## Solution
 
-The Ulysses CP algorithm is based on the All-to-All operator. It performs non-uniform partitioning of the All-to-All operator's input list and output list according to the sequence length, thereby enabling the Ulysses algorithm.
+The Ulysses CP algorithm is based on the All2All operator. It performs non-uniform partitioning of the All2All operator's input list and output list according to the sequence length, thereby enabling the Ulysses algorithm.
+
 ![ulysses](../../../../sources/images/ulysses.png)
 
 ## How to Use
@@ -15,7 +16,7 @@ Ulysses CP is supported on both the FSDP2 and Mcore backends, and can handle une
 
 ### Native FSDP2 (Recommended)
 
-Set the Ulysses parallel size in the `parallel` section of the model YAML configuration file, and set the attention implementation to `flash_attention_2`:
+Set the Ulysses parallel size in the `parallel` section of the model YAML configuration file, and set the attention implementation to `flash_attention_2`.
 
 ```yaml
 parallel:
@@ -32,15 +33,15 @@ For reference, see `examples/qwen3vl/qwen3vl_30B_config_v1.yaml`.
 
 ### Mcore (Megatron)
 
-Using  Qwen2.5-VL-72B as an example:
+Taking Qwen2.5-VL-72B as an example:
 
-1. Set the CP size in `examples/qwen2.5vl/finetune_qwen2_5_vl_72b.sh` (default value is `1`):
+1. Set the CP size in `examples/qwen2.5vl/finetune_qwen2_5_vl_72b.sh`. The default value in the script is `1`.
 
     ```shell
     CP=1
     ```
 
-2. Add the following to `GPT_ARGS` in `examples/qwen2.5vl/finetune_qwen2_5_vl_72b.sh`:
+2. Add the following to `GPT_ARGS` in `examples/qwen2.5vl/finetune_qwen2_5_vl_72b.sh`.
 
     ```shell
         --context-parallel-algo ulysses_cp_algo

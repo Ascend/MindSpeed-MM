@@ -35,13 +35,11 @@ The configuration file follows a six-section structure, with each section respon
 | `parallel` | Parallelism and sharding strategies (FSDP sharding, tensor parallelism, sequence parallelism, expert parallelism) |
 | `model` | Model source, attention implementation, fusion operators, etc. |
 | `data` | Dataset, preprocessing, and DataLoader |
-| `features` | Loss, recompute, activation offload, Chunk Loss, and other optimization features |
+| `features` | Loss, recompute, activation offload, ChunkLoss, and other optimization features |
 | `training` | Optimizer, learning rate, iteration steps, weight loading/saving, etc. |
 | `tools` | Profiling, memory analysis, and other tools |
 
 For the meaning of the fields in each configuration section, see the example configuration `examples/qwen3_5/qwen3_5_4B_config.yaml` and the [FSDP2 Developer Migration Guide](../../guides/development/fsdp2_model_migration_guide.md).
-
-For MoE models, see [FSDP2 Expert-Axis Weight Sharding](./efsdp_expert_axis.md) for the supported expert weight layouts and a configuration example.
 
 ### Weight Conversion
 
@@ -84,7 +82,7 @@ export CUDA_DEVICE_MAX_CONNECTIONS=2 # The value cannot be set to 1
 The configuration items of `fsdp2_config.yaml` are as follows:
 
 - **`sharding_size`**
-  - Description: Controls the model parallelism size for tensor sharding; defaulted to `1`.
+  - Description: Controls the model parallelism size for tensor sharding; defaults to `1`.
   - Values:
     - `"auto"`: Automatically determines the optimal sharding size based on the number of available devices.
     - Integer: Specifies the size of the sharding group.
@@ -110,7 +108,7 @@ The configuration items of `fsdp2_config.yaml` are as follows:
   - Constraint: Conflicts with Megatron's full recomputation feature; must disable Megatron recomputation when using this.
 
 - **`use_reentrant`**
-  - Description: Selects the checkpointing implementation type (reentrant or not); defaulted to `True`.
+  - Description: Selects the checkpointing implementation type (reentrant or not); defaults to `True`.
   - Values: `True` or `False`
 
 - **`reshard_after_forward`**

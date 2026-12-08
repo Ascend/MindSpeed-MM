@@ -19,14 +19,14 @@ This chapter uses Qwen2.5-VL-3B as an example to describe how to complete the fi
 
 > [!NOTE]
 >
-> MindSpeed MM supports <term>Ascend 950PR&950DT products</term>, <term>Atlas A3 training products</term>, and <term>Atlas A2 training products</term>, and requires 64 GB or more on-chip memory per NPU.
+> MindSpeed MM supports <term>Ascend 950PR&950DT products</term>, <term>Atlas A3 training products</term>, and <term>Atlas A2 training products</term>, and requires at least 64 GB of on-chip memory per NPU.
 >
 > In the current example script, `NPUS_PER_NODE=8` means that 8 NPUs are required. If the actual configuration is lower than this, OOM issues may occur.
 
-Developer Getting Started Prerequisites:
+Developer should have:
 
 - Basic experience with PyTorch
-- Basic experience with PyTorch
+- Basic experience with Python
 - Basic understanding of the Megatron-LM repository
 
 ### Weight Download and Conversion
@@ -37,7 +37,7 @@ Developer Getting Started Prerequisites:
 
    > [!NOTE]
    >
-   > If you are unable to successfully download resources from the Hugging Face community, it is recommended to download them from ModelScope instead. Please ensure the correctness and security of the files to be downloaded.
+   > If you cannot access the Hugging Face community to download resources, it is recommended to download from ModelScope. Pay attention to the correctness and security of the files to be downloaded.
 
 2. Save weights.
 
@@ -65,8 +65,8 @@ Developer Getting Started Prerequisites:
     |`hf_to_mm`|Convert Hugging Face weights to MindSpeed MM weights|Yes|/|
     |`mm_dir`|Save directory after conversion|Yes|/|
     |`hf_dir`|Hugging Face weight directory|Yes|/|
-    |`llm_pp_layers`|Number of LLM layers partitioned per card. Note that this must be consistent with `pipeline_num_layers` configured in `examples/qwen2.5vl/model_3b.json`.|No|36|
-    |`vit_pp_layers`|Number of ViT layers partitioned per card. Note that this must be consistent with `pipeline_num_layers` configured in `examples/qwen2.5vl/model_3b.json`.|No|32|
+    |llm_pp_layers|Number of layers into which the LLM is split on each card. This must be consistent with pipeline_num_layers configured in examples/qwen2.5vl/model_3b.json|No|36|
+    |vit_pp_layers|Number of layers into which the ViT is split on each card. This must be consistent with pipeline_num_layers configured in examples/qwen2.5vl/model_3b.json|No|32|
     |`tp_size`|TP size. Note that this must be consistent with the configuration in the fine-tuning startup script.|No|1|
 
     > [!NOTE]
@@ -86,7 +86,7 @@ Developer Getting Started Prerequisites:
 
     Execute the following data conversion script:
 
-    ```python
+    ```bash
     python mindspeed_mm/fsdp/tools/data_tool/llava_instruct_2_mllm_demo_format.py
     ```
 
@@ -105,7 +105,7 @@ Developer Getting Started Prerequisites:
 
     > [!NOTE]
     >
-    > The Qwen2_5_VL and Qwen2_VL share the same data conversion logic, so the data conversion script from Qwen2_VL is used to meet the requirements.
+    > Qwen2_5_VL and Qwen2_VL share the same data conversion logic, so the data conversion script from Qwen2_VL is used to meet the requirements.
 
 ### Fine-tuning
 
@@ -176,7 +176,7 @@ Developer Getting Started Prerequisites:
         --log-interval 1 \  # Log interval
         --save-interval 5000 \  # Save interval
         ...
-        --log-tps \  # Adding this parameter enables printing the average sequence length of the language module at each step during training and calculating the tokens per second throughput after training ends.
+        --log-tps \  # Adding this parameter enables printing the average sequence length of the language module at each step during training, and computing the per-second tokens throughput after training ends.
     "
     ```
 
@@ -266,7 +266,7 @@ This chapter uses Wan2.2-T2V-A14B as an example to describe how to complete the 
 2. Install other dependencies.
 
     ```bash
-    # Install Diffusers from source
+    # Install Diffusers
     pip install diffusers==0.33.1
     ```
 
@@ -288,7 +288,7 @@ This chapter uses Wan2.2-T2V-A14B as an example to describe how to complete the 
 
 1. Download weights.
 
-    Download the model weights from the Hugging Face repository: [Wan2.2-T2V-A14B-Diffusers](https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers).
+    Download the model weights from Hugging Face: [Wan2.2-T2V-A14B-Diffusers](https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers)
     Create `weights/Wan2.2-T2V-A14B-Diffusers/` under MindSpeed-MM and save the downloaded model weights to this directory.
     > [!NOTE]
     >
@@ -306,7 +306,7 @@ This chapter uses Wan2.2-T2V-A14B as an example to describe how to complete the 
 
     > [!NOTE]
     >
-    > The Hugging Face Diffusers weights contain two transformer weights, where the transformer folder corresponds to the high-noise (high) model weights and the transformer_2 folder corresponds to the low-noise (low) model weights
+    > The Hugging Face Diffusers weights contain two transformer weights. The transformer folder corresponds to the high-noise (high) model weights, and the transformer_2 folder corresponds to the low-noise (low) model weights.
 
     To convert the weights to DCP format, refer to the following method:
 
@@ -322,13 +322,13 @@ This chapter uses Wan2.2-T2V-A14B as an example to describe how to complete the 
     | :-- | :--- |
     |WanConverter|Wan2.2/Wan2.1 model conversion tool|
     | `hf_to_mm` | Converts Hugging Face weights to MindSpeed MM weights. |
-    |hf_to_dcp|Convert Hugging Face model weights to DCP (FSDP2 distributed) model weights|
+    |`hf_to_dcp`|Convert Hugging Face model weights to DCP (FSDP2 distributed) model weights|
     | `source_path` | Original weight path |
     | `target_path` | Save path for converted or partitioned weights |
 
 ### Data Preprocessing
 
-Create a `dataset` directory under `MindSpeed-MM`, then create a `videos` directory and a `data.json` file under `dataset`, and save the videos to be processed in `videos`. All video-text pair information of the dataset is stored in `data.json`. (You can use the [Open-Sora-Dataset pixabay_v2 dataset](https://huggingface.co/datasets/LanguageBind/Open-Sora-Plan-v1.1.0/tree/main/pixabay_v2_tar); the corresponding data annotation file is [video_pixabay_65f_601513.json](https://huggingface.co/datasets/LanguageBind/Open-Sora-Plan-v1.1.0/blob/main/anno_jsons/video_pixabay_65f_601513.json). The format must be processed into the form shown in the example below.)
+Create the `dataset` directory under `MindSpeed-MM`, then create the `videos` directory and the `data.json` file under `dataset`, and save the videos to be processed in `videos`. All video-text pair information in the dataset is stored in `data.json`. (You can use the [Open-Sora-Dataset pixabay_v2 dataset](https://huggingface.co/datasets/LanguageBind/Open-Sora-Plan-v1.1.0/tree/main/pixabay_v2_tar). The corresponding annotation file is [video_pixabay_65f_601513.json](https://huggingface.co/datasets/LanguageBind/Open-Sora-Plan-v1.1.0/blob/main/anno_jsons/video_pixabay_65f_601513.json), and its format must be processed into the form shown in the example below.)
 
 > [!NOTE]
 >
@@ -416,7 +416,7 @@ An example of video-text pair information is as follows:
 
 3. Configure `model_t2v.json`.
 
-    Modify the `examples/wan2.2/A14B/t2v/pretrain_model_high.json, *examples/wan2.2/A14B/t2v/pretrain_model_low.json*` file, where `from_pretrained` is the path of the downloaded weights, including vae and text_encoder. Modify the parameters according to the actual situation:
+    Modify the `examples/wan2.2/A14B/t2v/pretrain_model_high.json` and `examples/wan2.2/A14B/t2v/pretrain_model_low.json` files, where `from_pretrained` is the path of the corresponding downloaded weights, including the VAE and text_encoder. Modify the parameters as required:
 
     ```json
     {
@@ -434,7 +434,7 @@ An example of video-text pair information is as follows:
 
 4. Configure `pretrain_high.sh` and `pretrain_low.sh`.
 
-    An example of a high-noise model fine-tuning script for a single node with 8 devices is as follows (`examples/wan2.2/A14B/t2v/pretrain_high.sh`). Note that you need to change LOAD_PATH to the actual path where the MM-format weights are stored and change `SAVE_PATH` to the path for saving the fine-tuned weights.
+    The following is an example of a single-node 8-NPU fine-tuning script for the high-noise model (examples/wan2.2/A14B/t2v/pretrain_high.sh). Note that you need to change LOAD_PATH to the actual path where the MM-format weights are stored, and change SAVE_PATH to the path where the fine-tuned weights are saved.
 
     ```sh
     #!/bin/bash

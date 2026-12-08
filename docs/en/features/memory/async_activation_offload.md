@@ -9,9 +9,9 @@ FSDP2 + Mcore
 As the parameter scale of large models grows and sequence lengths increase, the demand for memory during training rises sharply. Current optimization strategies for activations and memory primarily rely on recomputation and sequence parallelism techniques. These techniques have the following bottlenecks:
 
 - Recomputation saves memory by discarding activations from the forward pass and recomputing them during the backward pass, introducing substantial redundant computation.
-- Sequence parallelism distributes the computation of a single sequence across multiple devices to reduce memory usage, but frequent cross-device communication can be difficult to effectively overlap.
+- Although sequence parallelism can reduce memory usage by distributing the computation of a single sequence across multiple devices, frequent cross-device communication may be difficult to hide effectively.
 
-To address the above challenges, an Async Activation Offload strategy can be used.
+To address the above challenges, the Async Activation Offload strategy can be used.
 
 ## Solution
 
@@ -40,7 +40,7 @@ with async_save_on_cpu(
 - `h2d_stream`/`d2h_stream`: H2D and D2H streams. It is recommended to create a dedicated global stream for executing H2D and D2H tasks to achieve asynchronization with the computation stream.
 - `block_idx`: Index of the current block within a model.
 - `depth`: Total number of layers in a model.
-- `custom_check_fn`: Custom validation function. Only activations that return `True` after validation will be offloaded. It is recommended to select tensors with high computational cost and small activation size for offloading. For tensors with large activation size but short computation time, recomputation is preferred. Otherwise, the overhead of H2D and D2H may be too large to be effectively overlapped with computation.
+- `custom_check_fn`: Custom check function. Only activations for which the check returns True are offloaded. It is recommended to select, according to actual conditions, the parts with heavy computation and a small number of activation parameters, and to combine this with the recomputation strategy: recompute the parts with a large number of activation parameters and short computation time, and offload the parts with a small number of activation parameters and long computation time. Otherwise, the H2D and D2H overhead is too large to be hidden by computation
 
 ## Use Cases and Results
 

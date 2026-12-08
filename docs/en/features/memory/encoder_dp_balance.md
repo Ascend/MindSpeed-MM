@@ -2,7 +2,7 @@
 
 ## Problem Analysis
 
-In multimodal model training, taking InternVL as an example, when DP is greater than 1, different DP ranks process different numbers of image patches. Since the computational workload of the visual encoder (ViT) and MLP is directly proportional to the number of image patches, variations in patch counts lead to imbalanced computational loads across DP ranks. This results in "fast cards waiting for slow ranks" during the gradient allreduce phase, severely dragging down overall training efficiency.
+In multimodal model training, taking InternVL as an example, when DP is greater than 1, different DP ranks process different numbers of image patches. Since the computational workload of the visual encoder (ViT) and MLP is directly proportional to the number of image patches, variations in patch counts lead to imbalanced computational loads across DP ranks. This results in "fast ranks waiting for slow ranks" during the gradient allreduce phase, severely dragging down overall training efficiency.
 
 **Typical Scenarios**
 

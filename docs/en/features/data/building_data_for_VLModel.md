@@ -132,7 +132,8 @@ data:
 
 The framework now supports text-only/mixed data (mixed training with and without images).
 
-> **Note: The following example shows the source format before conversion (LLaVA original style), not the format directly read during training.** After preparation, convert it to the target format as described in the previous section before using it for training.
+> [!NOTE]
+> **The following example shows the source format before conversion (the original LLaVA style), which is not the format read directly during training.** After preparation, you still need to convert it to the target format as described in the previous section before using it for training.
 
 When constructing data, the `image` key must be retained for samples containing images.
 The meaning of each field is as follows:

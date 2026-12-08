@@ -41,7 +41,7 @@ commit_id=fc91372
 
 Environment change history:
 
-Latest: 2026.8.24. To adapt to CANN 9.1.0 and torch 2.10.0, the reference version of Triton-Ascend is changed to 3.2.2, and the reference version of fla-npu remains v26.6.0
+Latest: 2026.8.24. To adapt to CANN 9.1.0 and torch 2.10.0, the reference version of Triton-Ascend is changed to 3.2.2, and the reference version of fla-npu remains v26.6.0.
 
 ---
 <a id="jump1"></a>
@@ -52,7 +52,7 @@ Latest: 2026.8.24. To adapt to CANN 9.1.0 and torch 2.10.0, the reference versio
 
 ### 1. Environment Preparation
 
-[It is recommended to use the matching environment version during model development]
+[It is recommended to use the matching environment version during model development.]
 
 For CANN-related configuration (driver, firmware, and Toolkit package), see [Installation Guide](../../docs/en/guides/installation/install_guide.md).
 
@@ -88,7 +88,7 @@ Select a compatible PyTorch/torch_npu version by referring to [Version Compatibi
 
 ### 3. Install the Matching Version of Triton-Ascend
 
-To install the matching version of Triton-Ascend, see the "[Installing Triton-Ascend via pip](https://triton-ascend.readthedocs.io/en/latest/installation_guide.html)" section in the Triton-Ascend documentation to obtain the installation command for the matching version.
+To install the matching version of Triton-Ascend, see the "[Installing Triton-Ascend via pip](https://triton-ascend.readthedocs.io/en/latest/installation_guide.html#piptriton-ascend)" section in the Triton-Ascend documentation to obtain the installation command for the matching version.
 
 The following installation command is for reference:
 
@@ -120,7 +120,7 @@ Clone the `flash-linear-attention-npu` repository and go to the repository root 
 ```bash
 git clone https://github.com/flashserve/flash-linear-attention-npu
 cd flash-linear-attention-npu
-git checkout v26.9.1
+git checkout v26.10.0-release
 ```
 
 Installation steps: see the README of the [flash-linear-attention-npu](https://github.com/flashserve/flash-linear-attention-npu/blob/v26.6.0/README.md) repository.
@@ -169,11 +169,11 @@ python scripts/check_packaged_wheel_api.py
 
 ### 1. Weight Download
 
-Download the corresponding model weights from the Hugging Face library.
+Download the corresponding model weights from Hugging Face.
 
 > [!NOTE]
 >
-> If you cannot access the Hugging Face community download resources, it is recommended to download from ModelScope. Pay attention to the correctness and security of the files to be downloaded.
+> If you cannot access the Hugging Face community to download resources, it is recommended to download from ModelScope. Pay attention to the correctness and security of the files to be downloaded.
 
 - Model address: [Qwen3.5-*B](https://huggingface.co/collections/Qwen/qwen35).
 
@@ -305,7 +305,11 @@ For MoE models, if you need to add `router_aux_loss` on top of the cross-entropy
 
 [MTP Configuration]
 The current model supports configuring the MTP module. Set the `mtp_num_layers` field under model in `xxx_config.yaml` to `1` (default value: `0`). The `mtp_loss_scaling_factor` field is also configurable, with a default of `0.1`.
-Note: The MTP layer of Qwen3.5 currently supports only one layer.
+Note: The MTP layer of Qwen3.5 currently can only be one layer.
+
+- `mtp_num_layers: 1`: The main model predicts `t+1` at position `t`, and MTP additionally predicts `t+2`.
+- `mtp_loss_scaling_factor`: The weight of the MTP auxiliary loss. The default value is 0.1 and it is adjustable. The total loss is `loss + mtp_loss_scaling_factor × mtp loss`.
+- The MTP of Qwen3.5 is provided by the model implementation itself. `model.mtp_adapter` does not need to be configured; otherwise, startup reports an error.
 
 [Performance Optimization Configuration]
 
@@ -314,7 +318,7 @@ Note: The MTP layer of Qwen3.5 currently supports only one layer.
   - When enabled, it reduces device memory usage
 - [ChunkLoss](../../docs/en/features/optimization/chunkloss.md)
   - Configure it in `features.enable_chunk_loss`: `true` enables it and `false` disables it
-  - `features.chunkloss_plan.chunk_size` means that, when the loss is computed, the sequence dimension is split into small chunks of size (`chunk_size`) for computation.
+  - `features.chunkloss_plan.chunk_size` means that, when the loss is computed, the sequence dimension is split into small chunks of `chunk_size` for computation.
   - When enabled, it greatly reduces device memory spikes during loss computation and lowers overall device memory usage
 - [async activation offload](../../docs/en/features/memory/async_activation_offload.md)
   - Configure it in `features.enable_activation_offload`: `true` enables it and `false` disables it.
@@ -322,7 +326,7 @@ Note: The MTP layer of Qwen3.5 currently supports only one layer.
 - [ChunkMBS](../../docs/en/features/optimization/chunkmbs.md)
   - Configure it in `features.enable_chunk_mbs`: `true` enables it and `false` disables it.
   - `features.chunkmbs_plan.chunk_mbs` indicates the `micro_batch_size` of a single computation after partitioning.
-  - Enabling this feature requires enabling the recomputation and async activation offload features at the same time. It increases the computation density of each unshard in FSDP2 and improves overall network throughput.
+  - Enabling this feature requires enabling the recomputation and async activation offload features at the same time. It increases the computation density of each unshard in FSDP2 and improves overall throughput.
 - Selective recomputation
   - When recomputation is enabled, you can skip the GDN recomputation of the linear attention layers or the flash attention recomputation of the full attention layers, and asynchronously offload the intermediate tensors that are saved, which reduces the amount of computation and improves training throughput without changing device memory usage.
   - Configure `model.skip_gdn_recompute` to specify whether to skip the GDN recomputation of the linear attention layers. `true` skips it and `false` does not skip it.
@@ -367,6 +371,13 @@ Notes:
 - To train the vision tower or use multimodal data, switch `collator_id` back to `qwen3vl`.
 - FSDP2 text-only single-round training has been verified for Qwen3.5-9B, Qwen3.6-27B, and Qwen3-VL-30B-A3B-Instruct in the CANN 9.1.0 and PyTorch 2.7.1 environment.
 - Qwen3.5-9B has also been verified for text-only single-round training in the CANN 9.1.0 and PyTorch 2.10.0 environment.
+
+[Agentic SFT]
+
+When performing Agentic SFT with `formatting: multimodal_tool`, see
+[Agentic SFT](../../docs/en/features/training_mode/agentic_sft.md) for the data organization and loss masking rules. Qwen3.5 supports the `qwen3_vl_nothink` (nothink)
+and `qwen3_vl` (think) templates. Both have the same message role sequence and 0/1 loss rules; the difference is controlled by the model template and `enable_thinking`.
+Under the think template, the content of `tool_call`/`assistant` includes a `<think>...</think>` reasoning segment.
 
 [Single-Node Configuration]
 Take the Qwen3.5 model as an example:
@@ -424,26 +435,26 @@ After LoRA is enabled, all base model parameters are frozen and only the LoRA ad
 
 | Environment Variable | Description | Value Description |
 |-------------------------------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------------|
-| `ASCEND_SLOG_PRINT_TO_STDOUT` | Whether to enable log printing | `0`: disable screen log printing<br>`1`: enable screen log printing |
-| `ASCEND_GLOBAL_LOG_LEVEL` | Sets the log level of application logs and the log level of each module; only debug logs are supported | `0`: DEBUG level<br>`1`: INFO level<br>`2`: WARNING level<br>`3`: ERROR level<br>`4`: NULL level, no logs are output |
-| `TASK_QUEUE_ENABLE` | Controls the level of the task_queue operator delivery queue optimization | `0`: disable<br>`1`: enable Level 1 optimization<br>`2`: enable Level 2 optimization |
-| `COMBINED_ENABLE` | Sets the combined flag. Setting it to 0 disables this function; setting it to 1 enables it, which optimizes scenarios with two non-consecutive operators combined | `0`: disable<br>`1`: enable |
-| `CPU_AFFINITY_CONF` | Controls the processor affinity of CPU-side operator tasks, that is, binds tasks to cores | Set to `0` or not set: core binding disabled<br>`1`: coarse-grained core binding enabled<br>`2`: fine-grained core binding enabled |
-| `HCCL_CONNECT_TIMEOUT` | Limits the timeout for socket connection establishment between different devices | Must be an integer in the range `[120,7200]`. The default value is `120`, in `s` |
-| `PYTORCH_NPU_ALLOC_CONF` | Controls the behavior of the caching allocator | `expandable_segments:<value>`: enables the expandable segments feature of the memory pool, that is, the virtual memory feature |
-| `HCCL_EXEC_TIMEOUT` | Controls the synchronous wait time during execution between devices. Within this configured time, each device process waits for other devices to complete communication synchronization | Must be an integer in the range `[68,17340]`. The default value is `1800`, in `s` |
-| `ACLNN_CACHE_LIMIT` | Configures the number of operator information entries cached on the host side by the single-operator execution API | Must be an integer in the range `[1, 10,000,000]`. The default value is `10000` |
-| `TOKENIZERS_PARALLELISM` | Controls the behavior of the tokenizer in the Hugging Face transformers library in a multi-threaded environment | `False`: disable parallel tokenization<br>`True`: enable parallel tokenization |
-| `MULTI_STREAM_MEMORY_REUSE` | Configures whether multi-stream memory reuse is enabled | `0`: disable multi-stream memory reuse<br>`1`: enable multi-stream memory reuse |
-| `NPU_ASD_ENABLE` | Controls whether the eigenvalue detection function of TorchNPU is enabled | Set to `0` or not set: eigenvalue detection disabled<br>`1`: enable eigenvalue detection, printing only abnormal logs without alarms<br>`2`: enable eigenvalue detection with alarms<br>`3`: enable eigenvalue detection with alarms, and record process data in device-side info-level logs |
-| `ASCEND_LAUNCH_BLOCKING` | Controls whether the synchronous mode is used for operator execution | `0`: execute asynchronously<br>`1`: force operators to run in synchronous mode |
-| `NPUS_PER_NODE` | Configures the number of NPUs used on a compute node | Integer value (such as `1`, `8`) |
+| `ASCEND_SLOG_PRINT_TO_STDOUT` | Whether to enable log printing.                                                           | `0`: Disable log printing to the screen.<br>`1`: Enable log printing to the screen.                                                                   |
+| `ASCEND_GLOBAL_LOG_LEVEL`     | Sets the log level of application logs and the log level of each module. Only debug logs are supported.                             | `0`: DEBUG level<br>`1`: INFO level<br>`2`: WARNING level<br>`3`: ERROR level<br>`4`: NULL level, no logs are output |
+| `TASK_QUEUE_ENABLE`           | Controls the level of the task_queue operator delivery queue optimization.                                    | `0`: Disabled<br>`1`: Enable level-1 optimization.<br>`2`: Enable level-2 optimization.                                              |
+| `COMBINED_ENABLE`             | Sets the combined flag. Setting it to 0 disables this function; setting it to 1 enables it, which is used to optimize scenarios of two non-consecutive combined operators. | `0`: Disabled<br>`1`: Enabled                                                                           |
+| `CPU_AFFINITY_CONF`           | Controls the processor affinity of CPU-side operator tasks, that is, binds tasks to cores.                                    | `0` or not set: Core binding is not enabled<br>`1`: Enable coarse-grained core binding.<br>`2`: Enable fine-grained core binding.                                     |
+| `HCCL_CONNECT_TIMEOUT`        | Limits the timeout interval of the socket connection establishment process between different devices.                                  | Must be configured as an integer in the range `[120,7200]`. The default value is `120`, in `s`.                                                     |
+| `PYTORCH_NPU_ALLOC_CONF`      | Controls the behavior of the caching allocator.                                                          | `expandable_segments:<value>`: Enables the expandable segments function of the memory pool, that is, the virtual memory feature.                                            |
+| `HCCL_EXEC_TIMEOUT`           | Controls the synchronous waiting time during execution between devices. Within this configuration time, each device process waits for other devices to complete communication synchronization.         | Must be configured as an integer in the range `[68,17340]`. The default value is `1800`, in `s`.                                                    |
+| `ACLNN_CACHE_LIMIT`           | Configures the number of operator information entries cached on the host side by the single-operator execution API.                                  | Must be configured as an integer in the range `[1, 10,000,000]`. The default value is `10000`.                                                    |
+| `TOKENIZERS_PARALLELISM`      | Controls the behavior of the tokenizer in the Hugging Face transformers library in a multi-threaded environment.    | `False`: Disable parallel tokenization.<br>`True`: Enable parallel tokenization.                                                            |
+| `MULTI_STREAM_MEMORY_REUSE` | Configures the multi-stream memory reuse policy. | `0`: Disable multi-stream memory reuse.<br>`1`: Enable multi-stream memory reuse. Existing `recordStream` marks are erased through `eraseStream`. This mode holds a weak reference to the tensor and does not extend the tensor's lifetime.<br>`2`: Enable multi-stream memory reuse. `recordStream` marks are skipped. This mode holds a strong reference to the tensor and may extend the tensor's lifetime.<br>`3`: Further optimizes memory reuse based on mode `1`, so that `recordStream` marks can be erased even if the tensor is released in advance. |
+| `NPU_ASD_ENABLE`   | Controls whether to enable the feature value detection function of TorchNPU | `0` or not set: Disable feature value detection.<br>`1`: Enable feature value detection. Only exception logs are printed without alarms.<br>`2`: Enable feature value detection and raise alarms.<br>`3`: Enable feature value detection and raise alarms, and the process data is also recorded in info-level logs on the device side. |
+| `ASCEND_LAUNCH_BLOCKING`   | Controls whether to enable the synchronous mode when operators are executed. | `0`: Execute in asynchronous mode.<br>`1`: Force operators to run in synchronous mode.                                                               |
+| `NPUS_PER_NODE`               | Configures the number of NPUs used on a compute node.                                                  | Integer value (such as `1` and `8`)                                                                            |
 
 ---
 <a id="jump11"></a>
 
 ## Notes
 
-1. During processor loading, compatibility issues with the version of the `mistral_common` third-party library may cause the processor to be not found, and then the training exits with an error. You can resolve this as follows:
+1. During processor loading, compatibility issues with the version of the `mistral_common` third-party library may cause the processor not to be found, and then the training exits with an error. You can resolve this as follows:
    - Uninstall the `mistral_common` third-party library: `pip uninstall -y mistral_common`
    - Upgrade the `mistral_common` third-party library to the latest version: `pip install --upgrade mistral_common`

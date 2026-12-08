@@ -8,7 +8,7 @@ The Data Balance module is designed to solve the problem of unbalanced data load
 
 ## 2. Solution
 
-Note: ViT data load balancing is currently supported. The LLM part does not use the packing strategy. LLM packing will be supported later, which, combined with the current online load balancing scheme for the ViT part, to improve the resource utilization of the entire network.
+Note: ViT data load balancing is currently supported. The LLM part does not use the packing strategy. LLM packing will be supported later, which, combined with the current online load balancing scheme for the ViT part, will improve the resource utilization of the entire network.
 
 ### 2.1 Key Components
 

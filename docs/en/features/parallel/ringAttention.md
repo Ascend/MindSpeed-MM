@@ -14,7 +14,7 @@ The main flow is as follows:
 - Single-step computation correction: after the attention computation, the intermediate output value L must be corrected to ensure a correct output;
 - Final output computation: after all block-wise attention computations are completed, correct and merge the final result O.
 
-<div align="center"><img src="../../../../sources/images/features/cp/ring.png" width="400px"></div>
+![ring](../../../../sources/images/features/cp/ring.png)
 
 ## How to Use
 
@@ -138,7 +138,7 @@ The main flow is as follows:
                         <span class="param-name">--cp-window-size [int]</span>
                     </td>
                     <td>
-                        <span class="optional">Optional</span>. Optional; the default value is 1, which means the original Ring Attention algorithm is used. When it is set to a value greater than 1, the Double Ring Attention algorithm is used to optimize the performance of the original Ring Attention. --cp-window-size is the inner window size of the double-layer Ring Attention in the algorithm, and you need to ensure that cp_size is divisible by this parameter<br><br>
+                        <span class="optional">Optional</span>. The default value is 1, which means the original Ring Attention algorithm is used. When it is set to a value greater than 1, the Double Ring Attention algorithm is used to optimize the performance of the original Ring Attention. --cp-window-size is the inner window size of the double-layer Ring Attention in the algorithm, and you need to ensure that cp_size is divisible by this parameter<br><br>
                     </td>
                 </tr>
             </tbody>

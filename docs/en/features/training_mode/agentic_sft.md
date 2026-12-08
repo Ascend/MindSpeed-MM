@@ -9,7 +9,7 @@ Agentic SFT is a training method for multimodal models with tool call capabiliti
 - Supports training on multi-turn conversation data containing tool calls (`tool_call`) and tool responses (`tool_response`).
 - Supports injecting tool definitions (`tools schema`) into the system prompt, enabling a model to understand the available tool capabilities.
 - Supports joint training of multimodal data (images, videos, audio) with tool calls.
-- Compatible with the existing FSDP2 training pipeline and can be enabled without additional configuration.
+- Enabled through `formatting: multimodal_tool`; compatible with the existing FSDP2 training workflow.
 
 ## Data Format
 
@@ -41,18 +41,29 @@ Agentic SFT data uses the JSON format, and each data record contains the followi
 
 | Role | Meaning | Description |
 |---------|------|------|
-| `system` | System prompt | Defines the assistant's role and behavioral norms, usually placed at the beginning of messages |
+| `system` | System prompt | Defines the assistant's role and behavior guidelines, usually placed first in `messages` |
 | `user` | User input | The user's question or request |
 | `assistant` | Assistant reply | The model's reply  |
 | `tool_call` | Tool call | A tool call request initiated by a model, using a special format |
 | `tool_response` | Tool response | The result returned by an external tool |
 
-### `tool_call` and `tool_response` Constraints
+### Data Organization and Loss Computation Rules
 
-**Important rules**:
+The framework performs even/odd pairing on `messages` by the 0/1 index. After the first `system` message is removed, the remaining messages are numbered `messages[0]`, `messages[1]`,...
+and are grouped in pairs as `(messages[0], messages[1])`, `(messages[2], messages[3])`, and so on. Under the default configuration
+(`train_on_prompt: false`, `mask_history: false`):
 
-1. **Alternation principle**: `tool_call` and `tool_response` must appear in pairs, and `tool_call` must precede `tool_response`.
-2. **Position constraint**: The tool call flow typically appears after user input, forming an interaction chain of "user → tool_call → tool_response → assistant".
+| Index | Allowed roles | Label handling |
+| --- | --- | --- |
+| Even index (0, 2, 4,...) | `user`, `tool_response` | Used as context; all labels are set to `-100` and excluded from the loss |
+| Odd index (1, 3, 5,...) | `assistant`, `tool_call` | Used as training targets and included in loss computation |
+
+Therefore, the data must satisfy the following requirements:
+
+1. After the first `system` message is removed, the number of `messages` is even and the last one is `assistant`;
+2. Even indexes are `user` or `tool_response`, and odd indexes are `assistant` or `tool_call`.
+3. Each `tool_call` is immediately followed by a `tool_response`, forming
+   an alternating chain of `user → tool_call → tool_response → tool_call → tool_response → … → assistant`.
 
 ## Example
 
@@ -136,6 +147,15 @@ Agentic SFT data uses the JSON format, and each data record contains the followi
 }
 ```
 
+### Variant with Model Output Before `tool_call`
+
+In the original example, the content of `tool_call` starts directly with the tool call block. If you want the model to output a piece of natural language analysis before calling the tool,
+just write this analysis at the beginning of the content of **the same `tool_call` message**. Do not add a new `assistant` message.
+
+```json
+{"role": "tool_call", "content": "Let me first check the available appointment times for you.\n\n<tool_call>\n{\"name\": \"register_vaccine_appointment\", \"arguments\": {\"appointment_time\": \"Wednesday at 3:00 p.m.\"}}\n</tool_call>"}
+```
+
 ## Configuration
 
 ### Data Configuration
@@ -149,20 +169,25 @@ data:
       formatting: multimodal_tool  # Use the multimodal_tool format converter
 
     basic_parameters:
-      template: qwen3_vl_nothink  # It is recommended to use the qwen3_vl_nothink or qwen3_omni_nothink template
-      # To use other templates, refer to the template registration code of qwen3_vl_nothink and pass tool_prompt = StringFormatter(slots=[tools_slot])
+      template: qwen3_vl_nothink  # nothink template
+      enable_thinking: false
 ```
 
 ### Supported Models
 
-The models that support Agentic SFT:
+Models and templates that currently support Agentic SFT:
 
-- Qwen3.5 (the `qwen3_vl_nothink` template is recommended)
-- Qwen3Omni (the `qwen3_omni_nothink` template is recommended)
+| Model | nothink template | think template |
+| --- | --- | --- |
+| Qwen3.5 | `qwen3_vl_nothink` | `qwen3_vl` |
+| Qwen3Omni | `qwen3_omni_nothink` | `qwen3_omni` |
+
+The message role sequence and the 0/1 loss rule are identical for think and nothink; the only difference is controlled by the model template and `enable_thinking`.
+To use other templates, refer to the template registration code of `qwen3_vl_nothink` and pass `tool_prompt = StringFormatter(slots=[tools_slot])`.
 
 ## Precautions
 
 1. **Data validation**: Before training, ensure that `tool_call` and `tool_response` are correctly paired. Unpaired tool calls will cause the data to be skipped.
-2. **Template compatibility**: Ensure that the selected template supports the tool call format. Currently, the `qwen3_vl_nothink` template fully supports it.
+2. **Template compatibility**: Qwen3.5 supports `qwen3_vl_nothink` (nothink)/`qwen3_vl` (think); Qwen3Omni supports `qwen3_omni_nothink` (nothink)/`qwen3_omni` (think)
 3. **Multimodal support**: Agentic SFT supports joint training with image, video, and audio data, but ensure that the file paths are correct.
 4. **Tool definition**: The `tools` field is optional. If you need to inject tool definitions into the system prompt, fill them in according to the specified format.

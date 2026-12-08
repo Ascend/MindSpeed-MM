@@ -9,7 +9,7 @@
 - Ulysses: When the sequence length and the number of compute devices increase proportionally, the communication volume remains constant. After the All2All operation, the partitioning of these four tensors moves from the sequence dimension L to the attention head dimension hc. In this way, the softmax(QK^T)V computation of each attention head can be performed completely without being interrupted by tensor partitioning.
 - RingAttention: It can be regarded as a distributed version of FlashAttention. When each block of the output tensor O is computed, if the required K and V blocks are not available locally, they are obtained from other devices through point-to-point (P2P) communication. The communication of this method can be organized in a ring manner, where each device sends and receives K and V blocks at the same time, allowing communication to overlap with computation.
 
-<div align="center"><img src="../../../../sources/images/features/cp/usp.png" width="400px"></div>
+![usp](../../../../sources/images/features/cp/usp.png)
 
 Ulysses maintains a constant communication volume when the number of compute devices and the sequence length increase, while Ring-Attention hides the point-to-point (P2P) communication cost introduced by SP through the overlap of computation and communication. However, the parallelism of DeepSpeed-Ulysses is limited by the number of attention heads, and Ring-Attention has low computational efficiency in blocked matrix multiplication.
 
@@ -17,7 +17,7 @@ To overcome these limitations, a unified sequence parallelism method is proposed
 
 Specifically, the unified SP method runs in a process group of a 2D grid, where DeepSpeed-Ulysses operates along the rows of the grid and Ring-Attention operates along the columns. This setup not only improves the adaptability to model architectures and network hardware, but also improves the overall computational performance through more effective load balancing and communication patterns.
 
-<div align="center"><img src="../../../../sources/images/features/cp/usp2.png" width="600px"></div>
+![usp2](../../../../sources/images/features/cp/usp2.png)
 
 ## How to Use
 
@@ -126,7 +126,7 @@ Specifically, the unified SP method runs in a process group of a 2D grid, where 
 </body>
 </html>
 
-> **Note**
+> [!NOTE]
 >
-> - Ensure that the value of `--context-parallel-size` is divisible by `--ulysses-degree-in-cp`. For example, when `--context-parallel-size 8` and `--ulysses-degree-in-cp 2` are set, the ring cp parallelism degree is 4.
-> - Ensure that `--ulysses-degree-in-cp * --tensor-model-parallel-size` is divisible by `num-attention-heads`.
+> - Ensure that the value of `--context-parallel-size` is divisible by `--ulysses-degree-in-cp`. For example, when `--context-parallel-size 8` and `--ulysses-degree-in-cp 2` are set, the ring CP parallelism degree is 4.
+> - Ensure that `num-attention-heads` is divisible by `--ulysses-degree-in-cp * --tensor-model-parallel-size`.

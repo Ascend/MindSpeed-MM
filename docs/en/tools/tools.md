@@ -1,4 +1,6 @@
-# MindSpeed MM Toolkit Usage
+# MindSpeed MM Toolkit Usage Guide
+
+This document describes the profiling collection, memory snapshot extraction, Sora-like model feature extraction, and TensorBoard features of the MindSpeed MM toolkit.
 
 ## Mcore-FSDP2 Backend Tools
 
@@ -29,9 +31,9 @@ prof.stop()
 
 #### Static Profiling
 
-This function collects data for a specified range of steps during model training. The steps are as follows:
+The Static Profile feature collects data for a specified range of steps during model training. The procedure is as follows:
 
-1. In the model config settings, enable profiling via `enable`, set `profile_type` to `static`, and set `ranks`.
+1. In the model config, turn on the `enable` switch, set `profile_type` to `static`, and set `ranks`.
 
 2. Configure the relevant parameters for static profiling.
 
@@ -65,9 +67,9 @@ This function collects data for a specified range of steps during model training
 
 #### Dynamic Profiling
 
-This function allows you to start profiling at any time during model training. The steps are as follows:
+The Dynamic Profile feature can start the collection process at any time during model training. The procedure is as follows:
 
-1. In the model `config` settings, enable profiling via `enable`, set `profile_type` to `dynamic`, and configure `ranks`.
+1. In the model config, turn on the `enable` switch, set `profile_type` to `dynamic`, and set `ranks`.
 
 2. Configure the relevant parameters for dynamic profiling.
 
@@ -86,15 +88,15 @@ This function allows you to start profiling at any time during model training. T
     - The dynamic profiling function determines whether the file has been modified by recognizing the status of the `profiler_config.json` file. If a modification to the `profiler_config.json` file is detected, `dynamic_profile` will start the profiling task at the next step.
     - The diagnostic log for `dynamic_profile` is automatically recorded in the `config_path` directory.
 
-For the specific parameters, input parameter table, and operation steps of dynamic profiling, refer to [Ascend PyTorch Profiler](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/latest/devaids/Profiling/atlasprofiling_16_0033.html) in the *CANN Performance Tuning Tool User Guide*.
+For the specific parameters, parameter table, and detailed procedure of dynamic profiling, see the "[Ascend PyTorch Profiler API Collection](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/800alpha001/devaids/devtools/profiling/atlasprofiling_16_0033.html#ZH-CN_TOPIC_0000002046667974__section17272160135118)" section in the *CANN Performance Tuning Tool User Guide*.
 
 #### Offline Parsing Command Options
 
 ```shell
---mm-tool <path>               # MindSpeed MM tool configuration file path; defaults to ./mindspeed_mm/tools/tools.json
---profiler-path <path>         # Profiler data path (optional; read from the configuration file if not specified)
---max-process-number <number>  # Maximum number of processes to analyze (optional; default: number of CPU cores/2)
---export-type <type>           # Export type for analysis results. Supported types: text, db. Can be specified multiple times. Default: text
+--mm-tool <path>
+--profiler-path <path>
+--max-process-number <number>
+--export-type <type>
 ```
 
 |  Type | Option | Description | Default Value |
@@ -133,16 +135,16 @@ The tools in the [feature_extraction](../../../mindspeed_mm/tools/feature_extrac
     --save_path             # Feature data storage path
     ```
 
-2. Before use, modify the dataset and configuration file (VAE, T5) paths of the corresponding model in the [feature_extraction.sh](https://gitcode.com/Ascend/MindSpeed-MM/blob/26.2.0/examples/wan2.1/feature_extract/feature_extraction.sh) file as needed.
+2. Before use, modify the dataset and configuration file (VAE, T5) paths of the corresponding model in the [feature_extraction.sh](../../../examples/wan2.2/feature_extract/feature_extraction.sh) file as needed.
 
     ```bash
     --MM_DATA       # Data configuration file path (.json)
     --MM_MODEL      # Model configuration file path (.json)
     ```
 
-3. After configuration, call [feature_extraction.sh](https://gitcode.com/Ascend/MindSpeed-MM/blob/26.2.0/examples/wan2.1/feature_extract/feature_extraction.sh) to extract data features.
+3. After configuration, call [feature_extraction.sh](../../../examples/wan2.2/feature_extract/feature_extraction.sh) to extract data features.
 
-### Memory Snapshot Extraction
+### Memory Snapshot Collection
 
 The suite integrates the Ascend [memory snapshot collection tool](../../../mindspeed_mm/tools/mem_profiler.py) to provide analysis of model execution. Built-in models are already adapted; you only need to modify the [tools.json](../../../mindspeed_mm/tools/tools.json) file to enable it.
 
@@ -202,13 +204,13 @@ After the dump is complete, a `pickle` file starting with `snapshot_` will be ge
 
 ### TensorBoard Usage
 
-1. Install TensorBoard.
+1. If you use TensorBoard, install it first.
 
     ```bash
     pip install tensorboard
     ```
 
-2. Set the TensorBoard save path `TENSORBOARD_LOGS_PATH`, then add `--tensorboard-dir` to `OUTPUT_ARGS` in the running script to enable it.
+2. Set the TensorBoard save path `TENSORBOARD_LOGS_PATH`, and then add `--tensorboard-dir` to `OUTPUT_ARGS` in the run script to enable it.
 
     ```shell
     TENSORBOARD_LOGS_PATH="./tensorboard_dir/" # TensorBoard save path
@@ -226,7 +228,7 @@ After the dump is complete, a `pickle` file starting with `snapshot_` will be ge
     "
     ```
 
-3. Open TensorBoard for result viewing. `./tensorboard_dir/` is the save path from step 2. Modify it as needed.
+3. Open TensorBoard to view the result. `./tensorboard_dir/` is the save path set in step 2; modify it as needed.
 
     ```shell
     tensorboard --logdir ./tensorboard_dir/
@@ -287,12 +289,12 @@ The FSDP2 backend profiles data by configuring the `tools`-related parameters in
 
 ### Offline Profiling Parsing
 
-The FSDP2 backend uses `mindspeed_mm/fsdp/tools/profiler.p`y for offline parsing and `--profiler-path` to specify the profiling data directory to be parsed.
+The FSDP2 backend uses `mindspeed_mm/fsdp/tools/profiler.py` for offline parsing, and `--profiler-path` specifies the directory of the profiling data to be parsed.
 
 ```shell
---profiler-path <path>         # Profiler data path (required)
---max-process-number <number>  # Maximum number of processes to analyze (optional; default: number of CPU cores/2)
---export-type <type>           # Export type. Supported types: text, db. Can be specified multiple times. Default: text
+--profiler-path <path>
+--max-process-number <number>
+--export-type <type>
 ```
 
 |Parameter Type|Parameter Name|Description|Default Value|

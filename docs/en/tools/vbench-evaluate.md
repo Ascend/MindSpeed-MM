@@ -29,7 +29,7 @@ Install detectron2:
 pip install detectron2@git+https://github.com/facebookresearch/detectron2.git
 ```
 
-After installing VBench, you need to copy files from the source code to the installation directory, where "..." with the actual installation directory of VBench. The specific operations are as follows:
+After installing VBench, you need to copy files from the source code to the installation directory, where "..." should be replaced with the actual installation directory of VBench. The specific operations are as follows:
 
 ```shell
 git clone https://github.com/Vchitect/VBench.git
@@ -52,7 +52,7 @@ For t2v/long-video scenarios, prompts and json files need to be prepared:
 
 [long-video json](https://github.com/Vchitect/VBench/blob/master/vbench2_beta_long/VBench_full_info.json)
 
-### t2v/long-video Configuration
+### T2V/Long-Video Configuration
 
     ```shell
     $vbench_prompts
@@ -111,7 +111,7 @@ Configuration instructions:
     },
     "evaluation_model": "cogvideox-1.5",  // Model being evaluated
     "evaluation_impl": "vbench_eval",     // Use VBench for evaluation
-    "eval_type": "t2v",                   // t2v or long-video, with a 5-second boundary
+    "eval_type": "t2v",                   // t2v or long, with a 5-second boundary
     "load_ckpt_from_local": true, 
     "long_eval_config": "path_to_long_eval_configs",  // Required when eval_type is long. Configure to the path of vbench2_beta_long after VBench installation is complete
     "dimensions": [                       // Evaluation dimension configuration
@@ -131,7 +131,7 @@ Configuration instructions:
 }
 ```
 
-### i2v Configuration
+### I2V Configuration
 
 Download [i2v json](https://github.com/Vchitect/VBench/blob/master/vbench2_beta_i2v/vbench2_i2v_full_info.json) and save it to `$vbench2_i2v_full_info.json`.
 
@@ -198,22 +198,22 @@ Configuration instructions:
     Please refer to the "Inference - Configuration Parameters" section to configure the model and weight paths in the evaluation script (e.g., `eval_cogvideox_i2v_1.5.sh`) and evaluation configuration file (e.g., `eval_model_i2v_1.5.json`).
 
 2. Configure evaluation dimensions.
-    Currently, VBench evaluation supports three evaluation types: i2v, t2v, and long-video (for videos >= 5s). You need to configure the `dimensions` in the `eval_model_i2v_1.5.json`/`eval_model_t2v_1.5.json` files, and multiple dimensions are supported.
+    Currently, VBench evaluation supports three evaluation types: `i2v`, `t2v`, and `long` (for videos >= 5s). You need to configure the `dimensions` in the `eval_model_i2v_1.5.json`/`eval_model_t2v_1.5.json` files, and multiple dimensions are supported.
     
-    Supported dimensions for t2v:
+    Supported dimensions for `t2v`:
 
     ```shell
    ["subject_consistency", "background_consistency", "aesthetic_quality", "imaging_quality", "object_class", "multiple_objects", "color", "spatial_relationship", "scene", "temporal_style", "overall_consistency", "human_action", "temporal_flickering", "motion_smoothness", "dynamic_degree", "appearance_style"]
     ```
 
-    Supported dimensions for i2v:
+    Supported dimensions for `i2v`:
 
     ```shell
    ["subject_consistency", "background_consistency", "aesthetic_quality", "imaging_quality", "temporal_flickering", "motion_smoothness", "dynamic_degree", "i2v_subject", "i2v_background", "camera_motion"]
 
     ```
 
-    Supported dimensions for long-video:
+    Supported dimensions for `long`:
 
     ```shell
    ["subject_consistency", "background_consistency", "aesthetic_quality", "imaging_quality", "object_class", "multiple_objects", "color", "spatial_relationship", "scene", "temporal_style", "overall_consistency", "human_action", "temporal_flickering", "motion_smoothness", "dynamic_degree", "appearance_style"]

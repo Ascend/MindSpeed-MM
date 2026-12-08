@@ -123,7 +123,6 @@ Method 2: Configure in a separate json file. Take [examples/wan2.2/A14B/t2v/pret
 
 The parameters configured in the json file above are the same as those configured in the yaml file; only the format differs. In the launch script, Method 1 requires the `config.yaml` file, and Method 2 requires the `model.json` file.
 Note that understanding models support both methods above, while generation models currently support only Method 2.
-
 Method 1:
 
 ```Shell

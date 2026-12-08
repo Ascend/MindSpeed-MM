@@ -17,7 +17,7 @@ This feature proposes an efficient load balancing mechanism based on redundant e
 - **Scheduling level**: As shown in the figure below, a small number of redundant expert slots are reserved on each EP rank as an elastic buffer pool. Based on the global real-time load state, the system uses a greedy strategy to precisely identify the "hot experts" on high-load ranks and dynamically replicate them into the redundant slots of low-load ranks. This design breaks free from traditional static expert mapping, allowing tokens that were previously backlogged on high-load ranks to be migrated to low-load ranks for processing. Global load balance is rapidly achieved with minimal redundancy overhead.
 - **Execution level**: To eliminate the extra overhead introduced by redundant experts, targeted optimizations are performed at the execution level. On the one hand, the backward computation processes of `permute` and `unpermute` are leveraged to mask the communication latency caused by redundant expert parameter synchronization and gradient aggregation, respectively. On the other hand, Numba JIT (Just-In-Time) compilation is used on the CPU side to accelerate the load re-planning solution process, ensuring that scheduling decisions themselves do not become a training performance bottleneck.
 
-<img src="../../../../sources/images/ep_balance_en.PNG" alt="ep_balance" style="zoom:22%;" />
+![ep_balance](../../../../sources/images/ep_balance_en.PNG)
 
 ## How to Use
 

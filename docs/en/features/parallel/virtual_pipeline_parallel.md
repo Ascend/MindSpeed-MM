@@ -12,7 +12,7 @@ Further refine computation to reduce bubbles.
 
 With the number of devices unchanged, create more pipeline stages, trading increased communication overhead for a reduced bubble ratio.
 
-![virtual_pipeline](../../../../sources/images/virtual_pipeline_parallel/virtual_pipeline.png)
+![virtual_pipeline](../../../../sources/images/virtual_pipeline_parallel/virtual_pipeline_en.png)
 
 For more details, see [the paper](https://dl.acm.org/doi/10.1145/3458817.3476209).
 
@@ -47,18 +47,18 @@ To further reduce the bubble ratio and improve performance
 
 Taking Qwen2vl-7B as an example:
 
-1. Configure the VPP partitioning rule and run the weight conversion tool:
+1. Configure the VPP partitioning rule and run the weight conversion tool.
 
     ```shell
     mm-convert  Qwen2VLConverter hf_to_mm \
-    --cfg.mm_dir "ckpt/mm_path/Qwen2-VL-7B-Instruct-vpp" \
-    --cfg.hf_config.hf_dir "ckpt/hf_path/Qwen2-VL-7B-Instruct" \
-    --cfg.parallel_config.llm_pp_layers [[0,0,0,1],[4,4,4,4],[4,3,2,2]] \
-    --cfg.parallel_config.vit_pp_layers [[10,10,10,2],[0,0,0,0],[0,0,0,0]] \
-    --cfg.parallel_config.tp_size 1
+      --cfg.mm_dir "ckpt/mm_path/Qwen2-VL-7B-Instruct-vpp" \
+      --cfg.hf_config.hf_dir "ckpt/hf_path/Qwen2-VL-7B-Instruct" \
+      --cfg.parallel_config.llm_pp_layers [[0,0,0,1],[4,4,4,4],[4,3,2,2]] \
+      --cfg.parallel_config.vit_pp_layers [[10,10,10,2],[0,0,0,0],[0,0,0,0]] \
+      --cfg.parallel_config.tp_size 1
     ```
 
-2. Modify `pipeline_num_layers` in `model.json`. It must be consistent with the layers used during weight conversion. Take Qwen2vl-7B as an example:
+2. Modify `pipeline_num_layers` in `model.json`. It must be consistent with the layers used during weight conversion. Take Qwen2vl-7B as an example.
 
     ```shell
     # text_decoder

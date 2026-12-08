@@ -39,15 +39,56 @@ The training logic of MindSpeed MM follows the Megatron style overall. All model
 
 ### 📁 Structure Overview
 
-| Module Type | Submodule/File | Path | Function Description |
-| --- | --- | --- | --- |
-| **Training entry file** | Main training script | `pretrain_xxx.py` (root directory) | Such as pretrain_sora.py, pretrain_vlm.py, and so on |
-| **Example configuration directory (overview)** | Model configuration directory | `examples/` (root directory) | Training configuration directory for a specific model, such as examples/qwen3vl/ |
-| **Example configuration directory (data)** | Data configuration file | `examples/model_name/data.json` | Defines the dataset path, preprocessing method, data augmentation strategy, and so on |
-| **Example configuration directory (model)** | Model configuration file | `examples/model_name/model.json` | Defines the model architecture, parameters, and so on |
-| **Example configuration directory (launch)** | Launch script | `examples/model_name/pretrain.sh` | Training launch script, including the execution command and parameter settings |
-| **Core source directory** | Data processing module | `mindspeed_mm/data/` | Implementations of data loading, preprocessing, augmentation, sampling, and other functions |
-| **Core source directory** | Model structure module | `mindspeed_mm/model/` | Implementations of various model components, including encoders, decoders, vision modules, and so on |
+<table class="struct-overview">
+  <thead>
+    <tr>
+      <th>Module Type</th>
+      <th>Submodule/File</th>
+      <th>Path</th>
+      <th>Function Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>Training entry file</b></td>
+      <td>Main training script</td>
+      <td><code>pretrain_xxx.py</code> (root directory)</td>
+      <td>For example, pretrain_sora.py, pretrain_vlm.py, etc.</td>
+    </tr>
+    <tr>
+      <td rowspan="4"><b>Example configuration directory</b></td>
+      <td>Model configuration directory</td>
+      <td><code>examples/</code> (root directory)</td>
+      <td>Training configuration directory of a specific model, such as examples/qwen3vl/</td>
+    </tr>
+    <tr>
+      <td>Data configuration file</td>
+      <td><code>examples/model_name/data.json</code></td>
+      <td>Defines dataset paths, preprocessing methods, data augmentation strategies, etc.</td>
+    </tr>
+    <tr>
+      <td>Model configuration file</td>
+      <td><code>examples/model_name/model.json</code></td>
+      <td>Defines the model architecture, parameters, etc.</td>
+    </tr>
+    <tr>
+      <td>Launch script</td>
+      <td><code>examples/model_name/pretrain.sh</code></td>
+      <td>Training launch script, including the execution command and parameter settings</td>
+    </tr>
+    <tr>
+      <td rowspan="2"><b>Core source code directory</b></td>
+      <td>Data processing module</td>
+      <td><code>mindspeed_mm/data/</code></td>
+      <td>Implementation of data loading, preprocessing, augmentation, sampling, and other functions</td>
+    </tr>
+    <tr>
+      <td>Model structure module</td>
+      <td><code>mindspeed_mm/model/</code></td>
+      <td>Implementation of various model components, including the encoder, decoder, vision module, etc.</td>
+    </tr>
+  </tbody>
+</table>
 
 ### 🚀 Core Interface Adaptation
 
@@ -63,7 +104,7 @@ The training logic of MindSpeed MM follows the Megatron style overall. All model
 
 ### 🔄 Core Interface Call Flow
 
-<!-- ![flowchart](../../../../sources/images/dev_guide/migration/flowchart.png) -->
+![flowchart](../../../../sources/images/dev_guide/migration/flowchart_en.png)
 
 ## Model Migration
 
@@ -73,7 +114,7 @@ The key points of the overall migration revolve around the core interfaces in se
 
 [It is recommended to use the matching environment versions when developing a model.]
 
-<!-- Refer to the [Environment Setup](<>) section to complete the basic environment setup of HDK, CANN, PyTorch, and TorchNPU. -->
+Refer to the [Environment Setup](../../guides/installation/install_guide.md) section to complete the basic environment setup of HDK, CANN, PyTorch, and TorchNPU;
 
 > Python 3.12 is recommended, and torch and TorchNPU 2.10.0 are recommended
 
@@ -179,7 +220,7 @@ MindSpeed MM also provides an optimized set of multimodal dataset processing mod
 
 ### 🧩 Model Structure Migration
 
-<!-- ![model](../../../../sources/images/dev_guide/migration/model.png) -->
+![model](../../../../sources/images/dev_guide/migration/model_en.png)
 
 In the MindSpeed MM framework, all training models are built and executed through standardized entry functions: `model_provider` builds the model, `forward_step` executes the forward pass, and `loss_func` computes the training loss.
 
@@ -415,7 +456,7 @@ offload_to_cpu: False
 
 For customized requirements in complex model structures or special scenarios, we provide a flexible custom sharding solution. Users can call the `fully_shard` interface provided by `FSDP2Mixin` to implement fully on-demand sharding and optimization strategies, gaining fine-grained control over distributed model training and thereby effectively handling various complex architectures and high-performance training scenarios. The following figure shows the core composition of the FSDP2Mixin class; users can override its methods according to their own requirements:
 
-<!-- ![fsdp2](../../../../sources/images/dev_guide/migration/fsdp2.png) -->
+![fsdp2](../../../../sources/images/dev_guide/migration/fsdp2_en.png)
 
 **Custom fully_shard implementation example**
 

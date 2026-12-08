@@ -1,10 +1,10 @@
 # Models Supported by MindSpeed MM
 
-This table shows the models supported by MindSpeed MM.
+This document lists the multimodal generation, multimodal understanding, speech recognition, and speech generation models supported by MindSpeed MM, and gives the parameter count, supported tasks, cluster specifications, and precision format of each model row by row.
 >[!NOTE]
 >
 > For the supported models listed below, we provide corresponding usage instructions in each model's **README** file, which contains detailed procedures for model training, inference, fine-tuning, and more.
-> If you cannot access the HuggingFace community to download resources, we recommend downloading from ModelScope, and you should pay attention to the correctness and security of the files to be downloaded.
+> If you cannot access the Hugging Face community to download resources, we recommend downloading from ModelScope, and you should pay attention to the correctness and security of the files to be downloaded.
 
 **Table 1** MindSpeed MM model list
 
@@ -21,37 +21,35 @@ This table shows the models supported by MindSpeed MM.
   </thead>
   <tbody>
     <tr>
-      <td rowspan="23"> Multimodal Generation </td>
-      </tr>
-      <tr>
+      <td rowspan="22"> Multimodal Generation </td>
       <td rowspan="2"><a href="../../../examples/wan2.2">Wan2.2-T2V</a></td>
       <td><a href="https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers">5B</a></td>
       <td> Pre-training </td>
-      <td> 1x4 (A3) </td>
+      <td> 1x4 (Atlas A3 training products) </td>
       <td> BF16 </td>
     </tr>
     <tr>
       <td><a href="https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers">A14B</a></td>
       <td> Pre-training </td>
-      <td> 1x8 (A3) </td>
+      <td> 1x8 (Atlas A3 training products) </td>
       <td> BF16 </td>
     </tr>
       <tr>
       <td rowspan="1"><a href="../../../examples/wan2.2">Wan2.2-TI2V</a></td>
       <td><a href="https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers">5B</a></td>
       <td> Pre-training </td>
-      <td> 1x4 (A3) </td>
+      <td> 1x4 (Atlas A3 training products) </td>
       <td> BF16 </td>
     </tr>
     <tr>
       <td rowspan="1"><a href="../../../examples/wan2.2">Wan2.2-I2V</a></td>
       <td><a href="https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B-Diffusers">A14B</a></td>
       <td> Pre-training </td>
-      <td> 1x8 (A3) </td>
+      <td> 1x8 (Atlas A3 training products) </td>
       <td> BF16 </td>
     </tr>
     <tr>
-      <td rowspan="4"><a href="https://gitcode.com/Ascend/MindSpeed-MM/tree/26.2.0/examples/wan2.1">Wan2.1-T2V</a></td>
+      <td rowspan="4"><a href="https://gitcode.com/Ascend/MindSpeed-MM/tree/26.2.0/examples/wan2.1">Wan2.1-T2V (26.2.0)</a></td>
       <td><a href="https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B-Diffusers">1.3B</a></td>
       <td> Pre-training </td>
       <td> 1x8</td>
@@ -76,7 +74,7 @@ This table shows the models supported by MindSpeed MM.
       <td> BF16 </td>
     </tr>
     <tr>
-      <td rowspan="3"><a href="https://gitcode.com/Ascend/MindSpeed-MM/tree/26.2.0/examples/wan2.1">Wan2.1-I2V</a></td>
+      <td rowspan="3"><a href="https://gitcode.com/Ascend/MindSpeed-MM/tree/26.2.0/examples/wan2.1">Wan2.1-I2V (26.2.0)</a></td>
       <td>1.3B</td>
       <td> Pre-training </td>
       <td> 1x8</td>
@@ -95,7 +93,7 @@ This table shows the models supported by MindSpeed MM.
       <td> BF16 </td>
     </tr>
     <tr>
-      <td><a href="https://gitcode.com/Ascend/MindSpeed-MM/tree/26.2.0/examples/self_forcing">Self-Forcing</a></td>
+      <td><a href="https://gitcode.com/Ascend/MindSpeed-MM/tree/26.2.0/examples/self_forcing">Self-Forcing (26.2.0)</a></td>
       <td><a href="https://huggingface.co/gdhe17/Self-Forcing">1.3B</a></td>
       <td> DMD distillation </td>
       <td> 1x8</td>
@@ -171,9 +169,7 @@ This table shows the models supported by MindSpeed MM.
       <td> BF16 </td>
     </tr>
     <tr>
-      <td rowspan="19"> Multimodal Understanding </td>
-    </tr>
-    <tr>
+      <td rowspan="18"> Multimodal Understanding </td>
       <td><a href="https://gitcode.com/Ascend/MindSpeed-MM/tree/2.2.0/examples/llava1.5">LLaVA 1.5</a></td>
       <td><a href="https://github.com/haotian-liu/LLaVA">7B</a></td>
       <td> Full-parameter fine-tuning </td>
@@ -184,7 +180,7 @@ This table shows the models supported by MindSpeed MM.
       <td><a href="https://gitcode.com/Ascend/MindSpeed-MM/tree/26.1.0/examples/internvl3.5">InternVL 3.5</a></td>
       <td><a href="https://huggingface.co/OpenGVLab/InternVL3_5-30B-A3B-Instruct">30B</a></td>
       <td> Fine-tuning </td>
-      <td> 1x8 (A3)  </td>
+      <td> 1x8 (Atlas A3 training products) </td>
       <td> BF16 </td>
     </tr>
     <tr>
@@ -209,7 +205,7 @@ This table shows the models supported by MindSpeed MM.
     <tr>
       <td><a href="https://huggingface.co/Qwen/Qwen2.5-VL-72B-Instruct">72B</a></td>
       <td> Fine-tuning </td>
-      <td> 4x8 (A3) </td>
+      <td> 4x8 (Atlas A3 training products) </td>
       <td> BF16 </td>
     </tr>
     <tr>
@@ -222,32 +218,32 @@ This table shows the models supported by MindSpeed MM.
     <tr>
       <td><a href="https://huggingface.co/collections/Qwen/qwen3-vl-68d2a7c1b8a8afce4ebd2dbe"> 30B </a></td>
       <td> Fine-tuning </td>
-      <td> 1x8 (A3) </td>
+      <td> 1x8 (Atlas A3 training products) </td>
       <td> BF16 </td>
     </tr>
     <tr>
       <td><a href="https://huggingface.co/collections/Qwen/qwen3-vl-68d2a7c1b8a8afce4ebd2dbe"> 235B </a></td>
       <td> Fine-tuning </td>
-      <td> 16x8 (A3) </td>
+      <td> 16x8 (Atlas A3 training products) </td>
       <td> BF16 </td>
     </tr>
     <tr>
       <td rowspan="3"><a href="../../../examples/qwen3_5">Qwen3.5</a></td>
       <td><a href="https://huggingface.co/Qwen/Qwen3.5-27B">27B</a></td>
       <td> Fine-tuning </td>
-      <td> 1x8 (A3) </td>
+      <td> 1x8 (Atlas A3 training products) </td>
       <td> BF16 </td>
     </tr>
     <tr>
       <td><a href="https://huggingface.co/Qwen/Qwen3.5-35B-A3B">35B</a></td>
       <td> Fine-tuning </td>
-      <td> 1x8 (A3) </td>
+      <td> 1x8 (Atlas A3 training products) </td>
       <td> BF16 </td>
     </tr>
     <tr>
       <td><a href="https://huggingface.co/Qwen/Qwen3.5-397B-A17B">397B</a></td>
       <td> Fine-tuning </td>
-      <td> 16x8 (A3) </td>
+      <td> 16x8 (Atlas A3 training products) </td>
       <td> BF16 </td>
     </tr>
     <tr>
@@ -261,7 +257,7 @@ This table shows the models supported by MindSpeed MM.
       <td><a href="../../../examples/qwen3omni">Qwen3-Omni</a></td>
       <td><a href="https://huggingface.co/Qwen/Qwen3-Omni-30B-A3B-Instruct">30B</a></td>
       <td> Fine-tuning </td>
-      <td> 2x4 (A3) </td>
+      <td> 2x4 (Atlas A3 training products) </td>
       <td> BF16 </td>
     </tr>
     <tr>
@@ -301,7 +297,7 @@ This table shows the models supported by MindSpeed MM.
        <td> BF16 </td>
      </tr>
     <tr>
-      <td> speech Generation </td>
+      <td> Speech Generation </td>
       <td><a href="../../../examples/cosyvoice3">CosyVoice3</a></td>
       <td><a href="https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512">0.5B</a></td>
       <td> Pre-training </td>

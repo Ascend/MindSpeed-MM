@@ -10,7 +10,7 @@ When training multimodal understanding models, the output dimension of `lm_head`
 
 ### Limitations of the Existing Approach (legacy)
 
-`impl_type=legacy` (the default) reduces memory by "chunking the sequence dimension and computing gradients manually inside forward". Each chunk still materializes a logits tensor of shape `[chunk, vocab_size]`, and its computation and gradient backward rely on the three-layer call stack of `ChunkLoss`, `calculate_lm_loss`, and `fixed_cross_entropy`, with backward replaying the computation graph inside each chunk. When the vocabulary is extremely large (such as 248320 in Qwen3.5) or the sequence is very long, the logits of a single chunk still occupy considerable memory, and the multi-layer calls add further overhead.
+`impl_type=legacy` (the default) reduces memory by "chunking along the sequence dimension + manually computing gradients inside forward": each chunk still materializes a logits tensor of shape `[chunk, vocab_size]`, and its computation and gradient backpropagation depend on the three-layer call stack of `ChunkLoss`, `calculate_lm_loss`, and `fixed_cross_entropy`, with the backward pass requiring replay of the computation graph inside the chunk. When the vocabulary is extremely large (for example, 248320 for Qwen3.5) or the sequence is very long, the logits of a single chunk still occupy considerable memory, and the multi-layer calls also bring extra overhead.
 
 ## Solution
 
@@ -23,7 +23,7 @@ By chunking the sequence dimension, the loss computation is split into multiple 
 `impl_type=cce` follows the Cut Cross-Entropy idea. It performs tile-based streaming chunking along the **vocabulary dimension** together with an online softmax, and the forward pass never materializes the full `[N, V]` logits (it keeps only the activations required for backward recomputation), thereby reducing the memory peak and the multi-layer call overhead at the same time.
 
 - **Two-level chunking**: the outer level splits the sequence into segments of `seq_chunk_size` (optional, reused from `chunk_size`, where `None` means a single segment without splitting); the inner level splits the vocabulary into tiles of size `vocab_tile_size` and processes them one by one.
-- **Dual-stream pipelining**: the Cube stream performs the `hidden @ head` matrix multiplication while the Vector stream performs the tile-level online softmax and accumulation, overlapping the computation through a sliding window (NSLOT rotation) to improve hardware utilization.
+- **Dual-stream pipeline**: the Cube stream performs the `hidden @ head` matrix multiplication, while the Vector stream performs tile-level online softmax and accumulation; combined with a sliding window (NSLOT rotation), the computations overlap to improve hardware utilization.
 - **Backward recomputation**: the required gradients are recomputed from the activations cached in forward, so there is no need to additionally store the full logits.
 - **Lighter implementation**: the three-layer call stack of `ChunkLoss` + `calculate_lm_loss` + `fixed_cross_entropy` is replaced directly by the fused operator `chunk_loss_cce_fused`, which also runs normally in environments without Triton.
 
@@ -92,12 +92,12 @@ In the `model.json` configuration file of understanding models that support Chun
 ```
 
 - `compute_mode`:
-  - Setting it to `"default"` means the original loss computation method is used;
-  - Setting it to `"chunk"` enables the ChunkLoss static chunking feature, which splits the sequence into fixed-length chunks before computing the loss;
+  - Setting it to `"default"` uses the original loss computation method.
+  - Setting it to `"chunk"` enables the ChunkLoss static chunking feature, which splits the sequence into chunks of a fixed length and then computes the loss.
   - Setting it to `"dynamic_chunk"` enables the ChunkLoss dynamic chunking feature, which adaptively adjusts the chunk size.
 - `chunk_size`:
-  - When `compute_mode` is set to `"chunk"`: specifies the maximum length of each subsequence after the sequence is chunked (that is, the number of tokens each chunk contains);
-  - When `compute_mode` is set to `"dynamic_chunk"`: specifies the maximum length of "each subsequence length × batch size (batch_size)" (used to constrain the total computation of dynamic chunking and prevent memory overflow).
+  - When `compute_mode` is set to `"chunk"`: the maximum length of each subsequence after the sequence is split into chunks (that is, the number of tokens contained in each chunk).
+  - When `compute_mode` is set to `"dynamic_chunk"`: the maximum length of "the length of each subsequence × batch size" (used to constrain the total computation of dynamic chunking and avoid out-of-memory).
 
 By properly configuring `chunk_size`, memory usage can be effectively controlled while ensuring training correctness.
 
@@ -105,20 +105,20 @@ By properly configuring `chunk_size`, memory usage can be effectively controlled
 
 In scenarios such as SFT, a large number of tokens in `shift_labels` are often set to `ignore_index` (prompt segments, padding, and so on). Their contribution to the loss and gradients is **always 0**, yet by default they are still projected to `lm_head` together with the remaining tokens, wasting compute and activation memory for nothing. ChunkLoss drops these tokens **before the `lm_head` projection**, thereby saving projection computation and activation memory in proportion to the masked ratio (the more masked tokens, the greater the gain). Both computation paths support this:
 
-- ChunkLoss (`chunk_loss`): reassembles the complete `shift_labels`, filters out invalid tokens, and then re-chunks before computing;
-- CCE (`chunk_loss_cce_fused`): filters out `ignore_index` rows before entering the vocab-tile streaming kernel.
+- ChunkLoss (`chunk_loss`): reassembles the complete `shift_labels`, filters the valid tokens, and then re-chunks and recomputes.
+- CCE (`chunk_loss_cce_fused`): filters out the `ignore_index` rows before entering the vocab-tile streaming operator.
 
 **This optimization has no numerical impact on training and requires no additional switch**: it takes effect automatically when the conditions are met, and its loss and gradients are element-wise equivalent to the dense path without skipping (only floating-point noise at the level of fp32/bf16 summation order exists).
 
 **Conditions for taking effect** (all must be met):
 
-- The computation mode is `default` or `per_token_loss`; both are "the sum of CE over all valid tokens ÷ a scalar alpha (the total number of valid tokens)", so the total loss is independent of whether masked tokens are dropped, and they can therefore be dropped safely.
-- **Some** (neither all nor none) tokens in the sequence are masked.
+- The computation mode is `default` or `per_token_loss`—both are "the sum of the CE over all valid tokens divided by a scalar alpha (the total number of valid tokens)", so the total loss is independent of whether the masked tokens are dropped, and they can therefore be dropped safely.
+- **Some** (neither all nor none) of the tokens in the sequence are masked.
 - **Any batch size works**: the scalar-sum reduction is independent of the batch structure, and the valid tokens of a multi-sample batch are flattened into a single dense sequence and then re-chunked, so the result remains element-wise consistent with the dense path.
 
 **Cases that fall back to the dense path** (the behavior is exactly the same as when this optimization is not enabled, only without the additional gain):
 
-- The computation mode is `per_sample_loss`: it divides **each sample by its own alpha** (the number of valid tokens of that sample × batch) before summing, so the contribution of a token depends on which sample it belongs to; dropping masked tokens, however, requires flattening the whole batch into a single sequence, which loses the sample boundaries and makes it impossible to divide by the respective alphas again, so this optimization is not applied (corresponding to `reduction != "sum"` or a non-scalar `alpha`);
+- The computation mode is `per_sample_loss`—it divides **each sample by its own alpha** (the number of valid tokens in that sample × batch) before summing, so the contribution of a token depends on which sample it belongs to; dropping the masked tokens, however, requires flattening the entire batch into a single sequence, which loses the sample boundaries and makes it impossible to map back to the respective alphas. This optimization is therefore not applied (corresponding to `reduction != "sum"` or a non-scalar `alpha`).
 - No token in the sequence is masked, or all tokens are masked.
 
 ## Notes

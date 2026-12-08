@@ -382,4 +382,4 @@ In a specific evaluation process, you can select the evaluation task by adjustin
 
 ## Notes
 
-This evaluation process applies only to effect verification and result comparison during model training and is not performance-optimized for online deployment. If your service scenario requires performance acceleration, it is recommended to use a professional inference acceleration library and the corresponding optimization components for deployment.
+1. This evaluation process applies only to effect verification and result comparison during model training and is not performance-optimized for online deployment. If your service scenario requires performance acceleration, it is recommended to use a professional inference acceleration library and the corresponding optimization components for deployment.

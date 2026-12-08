@@ -1,6 +1,6 @@
 # LoRA Fine-Tuning on the FSDP2 Backend
 
-Low-Rank Adaptation (LoRA) is an efficient model fine-tuning method. By adding low-rank matrices to the weights, making the fine-tuning process more lightweight and saving computational resources and storage space.
+Low-Rank Adaptation (LoRA) is an efficient model fine-tuning method. By adding low-rank matrices to the weights, it makes the fine-tuning process more lightweight and saves computational resources and storage space.
 
 MindSpeed MM natively supports LoRA fine-tuning on the FSDP2 backend. It does not depend on the Megatron parallel framework, and LoRA fine-tuning tasks can be completed with a simpler YAML configuration.
 
@@ -151,7 +151,7 @@ bash examples/qwen3_5/finetune_qwen3_5_xxB.sh
 
 Once training starts, a LoRA configuration summary is automatically printed, including information such as the number of matched modules and the number of trainable parameters.
 
-## Merging LoRA Weights into HuggingFace Weights
+## Merging LoRA Weights into Hugging Face Weights
 
 After the `lora_save_only=true` parameter is enabled, only the LoRA weights are saved. You can merge them with the original HF weights offline using the following script:
 
@@ -163,13 +163,13 @@ python merge_lora_safetensors_to_base.py \
     --save_merged_hf_dir ./merged_qwen3_5_27B_lora
 ```
 
-## Resuming Training from Checkpoint for LoRA
+## LoRA Checkpoint Resumption
 
 Complete checkpoint resumption requires setting `save_format=dcp` and `lora.lora_save_only=false` when saving the last time, and setting `no_save_optim` and `no_save_rng` to `false`. When restoring, point `load` to the checkpoint root directory that contains `latest_checkpointed_iteration.txt`, and set `no_load_optim` and `no_load_rng` to `false`. The DCP weights contain the complete base weights and LoRA weights, so there is no need to set `pretrained_lora_path` again.
 
-## Models Supported by LoRA Fine-Tuning
+## Models Supported by LoRA Fine-tuning
 
-qwen3vl, qwen3.5, qwen3.6, qwen3.8, qwen3omni
+Qwen3-VL, Qwen3.5, Qwen3.6, Qwen3.8, Qwen3-Omni
 
 ## Notes
 
@@ -179,7 +179,7 @@ qwen3vl, qwen3.5, qwen3.6, qwen3.8, qwen3omni
 - **Weight validation**: When training starts, LoRA weights are automatically validated to check for NaN or Inf values.
 - **Distributed training**: In the FSDP2 distributed training environment, LoRA weight saving automatically handles DTensor sharding without additional configuration.
 - **Differences from the Megatron backend**: The FSDP2 backend uses YAML configuration instead of command-line parameters (such as `--lora-r`, `--lora-alpha`, etc.)
-- **Fine-tuning of MoE routed expert parameters**: the routed expert parameters of MoE models are of the `nn.Parameter` type, and LoRA fine-tuning is currently not supported for them. This feature is under development.
+- **MoE router expert parameter fine-tuning**: The router expert parameters of MoE models use the `nn.Parameter` type and currently do not support LoRA fine-tuning; this feature is under development
 
 ## References
 

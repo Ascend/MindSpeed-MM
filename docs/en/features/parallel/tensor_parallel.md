@@ -6,7 +6,7 @@ Last updated: 12/13/2025. Author: yaoyaoxu
 
 To address the memory bottleneck in multimodal large model training, tensor parallelism (TP) shards the weight matrices within a layer across multiple computing devices to scale memory, making it a key model parallelism technique. It can be flexibly combined with strategies such as data parallelism and pipeline parallelism to form hybrid parallelism schemes that support training extremely large models.
 
-<img src="../../../../sources/images/features/tp/tp.png">
+![tp](../../../../sources/images/features/tp/tp.png)
 
 Note, however, that the essence of TP is trading communication for memory. As shown in the figure above, it introduces significant inter-device communication overhead. In scenarios where the model size or network bandwidth is insufficient to hide this overhead, enabling TP needs to be evaluated carefully.
 
@@ -108,6 +108,9 @@ TP is one of the model parallelism techniques proposed early in the Megatron-LM 
     </div>
 </body>
 </html>
+
+% # This is a comment used to keep a blank line
+
 <div style="height: 40px;"></div>
 
 ## Adapting TP from Scratch
@@ -171,11 +174,11 @@ Because TP changes the weight shape, the pretrained weights also need to be shar
 ## Use Case and Results
 
 - **Model**: Qwen2.5VL-7B
-- **Hardware environment**: 910B2 (8 × Ascend A2 64 GB NPU)
+- **Hardware environment**: Atlas A2 training series products (8×64GB NPU)
 - **Memory optimization results**:
-    - TP=1 (baseline): memory usage per device 50.26 GB
+  : - TP=1 (baseline): memory usage per device 50.26 GB
     - TP=2: memory usage per device drops to 34.20 GB, saving 16.06 GB, about 32%
 - **Compute throughput loss**:
-    - TP=1 (baseline): throughput per device 11,042 Tokens/s
+  : - TP=1 (baseline): throughput per device 11,042 Tokens/s
     - TP=2: throughput per device drops to 6,088 Tokens/s, a performance decrease of 44.86%
 - **Conclusion**: when a single device can hold the complete model parameters and the intermediate training states, optimal throughput can be achieved, and enabling TP is not recommended. Therefore, the default TP value for this model is 1.

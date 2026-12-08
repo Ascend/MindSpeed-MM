@@ -104,10 +104,12 @@ Common environment variables are divided into two categories according to who de
                 </tr>
                 <tr>
                     <td><code class="env-var">MULTI_STREAM_MEMORY_REUSE</code></td>
-                    <td>Control multi-stream memory reuse</td>
+                    <td>Configure the multi-stream memory reuse strategy</td>
                     <td>
-                        <code class="value-desc">0</code>: Disabled<br>
-                        <code class="value-desc">1</code>: Enabled
+                        <code class="value-desc">0</code>: disable multi-stream memory reuse.<br>
+                        <code class="value-desc">1</code>: enable multi-stream memory reuse. Erases existing <code>recordStream</code> markers through <code>eraseStream</code>. This mode holds a weak reference to the tensor and does not extend the tensor's lifecycle.<br>
+                        <code class="value-desc">2</code>: enable multi-stream memory reuse. Skips <code>recordStream</code> markers. This mode holds a strong reference to the tensor and may extend the tensor's lifecycle.<br>
+                        <code class="value-desc">3</code>: further optimizes memory reuse based on mode <code>1</code>, so that <code>recordStream</code> markers can be erased even if the tensor is released in advance.
                     </td>
                 </tr>
                 <tr>
@@ -132,7 +134,8 @@ Common environment variables are divided into two categories according to who de
         </table>
     </div>
 
-> **Note:** For more Ascend-related environment variables, see [Environment Variable List](https://www.hiascend.com/document/detail/en/canncommercial/83RC1/maintenref/envvar/envref_07_0001.html).
+> [!NOTE]
+> For more Ascend-related environment variables, see [Environment Variable List](https://www.hiascend.com/document/detail/en/canncommercial/83RC1/maintenref/envvar/envref_07_0001.html).
 
 <div style="height: 40px;"></div>
 

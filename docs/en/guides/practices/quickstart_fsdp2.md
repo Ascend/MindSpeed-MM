@@ -2,7 +2,7 @@
 
 MindSpeed MM supports multimodal understanding models. Taking the Qwen3-VL model as an example, this document introduces how to use MindSpeed MM and guides developers to quickly get started with efficient execution of preset models on Ascend NPUs.
 
-The Qwen3-VL model uses the native PyTorch FSDP2 (Fully Sharded Data Parallel 2) framework. FSDP2 fully shards parameters, gradients, and optimizer states along the data parallel dimension, significantly reducing memory usage per device, and it is decoupled from the model architecture, so the cost of adapting new models is low. In MindSpeed MM, FSDP2 training has the following characteristics:
+The Qwen3-VL model uses the PyTorch native FSDP2 (Fully Sharded Data Parallel 2) framework. FSDP2 fully shards parameters, gradients, and optimizer states along the data parallel dimension, significantly reducing the memory usage per card, and it is decoupled from the model structure, so the cost of adapting new models is low. In MindSpeed MM, FSDP2 training has the following characteristics:
 
 - **Trainer**: `mindspeed_mm/fsdp/train/trainer.py`, which can be launched with a single `torchrun` command in the startup script.
 - **Centralized configuration**: A single YAML file is sufficient, divided into six segments: `parallel`, `data`, `model`, `features`, `training`, and `tools`.
@@ -36,18 +36,18 @@ Prerequisites for developers:
 
 ## Weight Download and Conversion
 
-1. Weight Download
+1. Download weights.
 
    Download the [Qwen3-VL-30B-A3B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-30B-A3B-Instruct) weights from Hugging Face.
-    >[!NOTE]
+    > [!NOTE]
     >
-    > If you cannot access the HuggingFace community to download resources smoothly, it is recommended to download from ModelScope. Pay attention to the correctness and security of the files to be downloaded.
+    > If you cannot access the Hugging Face community to download resources smoothly, it is recommended to download from ModelScope. Pay attention to the correctness and security of the files to be downloaded.
 
-2. Weight File Storage
+2. Store the weight file.
 
    Create the `ckpt/Qwen3-VL-30B-A3B-Instruct` directory and save the downloaded model weight file to that directory.
 
-3. Weight Conversion
+3. Convert weights.
 
     You can use the `mm-convert` tool to convert the original weights. Run the following command to execute the tool:
 
@@ -63,31 +63,31 @@ Prerequisites for developers:
     |Parameter|Description|Required|Default|
     |-|-|-|-|
     |`GenericDCPConverter`|Qwen3-VL model conversion tool|Yes|/|
-    |`hf_to_dcp`|Converts Hugging Face model weights to MindSpeed MM model weights|Yes|/|
+    |`hf_to_dcp`|Convert Hugging Face model weights to DCP weights|Yes|/|
     |`dcp_dir`|Directory for saving converted weights|Yes|/|
     |`hf_dir`|Directory of Hugging Face weights|Yes|/|
 
-    When `meta init` is enabled for initialization, DCP weights are required (**Qwen3-VL-30B/235B must use `meta init`, which is enabled by default in the repository**).
+    When initializing with meta init, DCP weights are required (**Qwen3-VL-30B/235B must use meta init, which is enabled by default in the repository**).
    After conversion, a `release/` folder and `latest_checkpointed_iteration.txt` are generated under `--dcp_dir`. Then enable `init_model_with_meta_device` in the configuration file and point `load` to this `dcp` directory (write to the parent directory of `release`, i.e., `ckpt/Qwen3-VL-30B-A3B-Instruct-dcp`).
 
 ## Dataset Preparation and Processing
 
-1. Dataset Download
+1. Download a dataset.
 
    Taking the COCO2017 dataset as an example, create the `data/COCO2017` directory, then download and extract the [COCO2017](https://cocodataset.org/#download) dataset.
     >[!NOTE]
     >
-    > If you cannot access HuggingFace community resources smoothly, it is recommended to download from ModelScope instead. Pay attention to the correctness and security of the files to be downloaded.
+    > If you cannot access Hugging Face community resources smoothly, it is recommended to download from ModelScope instead. Pay attention to the correctness and security of the files to be downloaded.
 
-2. Obtain the Dataset Description File
+2. Download the dataset description file.
 
    Download the image dataset description file [LLaVA-Instruct-150K](https://huggingface.co/datasets/liuhaotian/LLaVA-Instruct-150K/tree/main) from Hugging Face and save it to the `./data/` path.
 
-3. Dataset Preprocessing
+3. Preprocess the dataset.
 
     Run the following data conversion script:
 
-    ```python
+    ```bash
     # This script is compatible with both Qwen2-VL and Qwen3-VL and can be run directly
     python mindspeed_mm/fsdp/tools/data_tool/llava_instruct_2_mllm_demo_format.py
     ```
@@ -116,7 +116,7 @@ You only need to edit **one** configuration file `examples/qwen3vl/qwen3vl_30B_c
 | `data` | `dataset` | The preprocessed `./data/mllm_format_llava_instruct_data.json` |
 | `training` | `load` | The converted **DCP weight** path `./ckpt/Qwen3-VL-30B-A3B-Instruct-dcp` (commented out by default; uncomment and fill in when using meta init) |
 | `training` | `init_model_with_meta_device` | `true` (enabled by default; required for 30B/235B) |
-| `training` | `save` / `save_interval` | The weight save path and interval |
+| `training` | `save`/`save_interval` | The weight save path and interval |
 | `features` | `loss_type` | The loss computation method (`default`, etc.; see below) |
 
 Data segment example (`model_name_or_path` uses the original Hugging Face path before conversion; on multi-node setups, do not use the same mounted directory for `cache_dir`):
@@ -178,7 +178,7 @@ parallel:
 
 >[!NOTE]
 >
-> **Loss calculation method**: The `loss_type` field in the `features` section defaults to `default`, which is suitable for in most cases. Adjust this field only if you need to customize normalization methods such as per-sample or per-token normalization.
+> **Loss calculation method**: The `loss_type` field in the `features` section defaults to `default`, which is suitable in most cases. Adjust this field only if you need to customize normalization methods such as per-sample or per-token normalization.
 
 ## Follow-up Procedure
 

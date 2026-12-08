@@ -1,6 +1,6 @@
 # MindSpeed MM FSDP2 Migration
 
-This document is intended for developers who need to integrate new models, new datasets, or third-party training pipelines into the MindSpeed MM FSDP2 backend. Using the new pluginable training backend  `mindspeed_mm/fsdp` within the repository as the primary focus, this document describes the development conventions for model integration, data integration, YAML configuration, startup scripts, weight loading, and running.
+This document is intended for developers who need to integrate new models, new datasets, or third-party training pipelines into the MindSpeed MM FSDP2 backend. Using the new plugin-style training backend  `mindspeed_mm/fsdp` within the repository as the primary focus, this document describes the development conventions for model integration, data integration, YAML configuration, startup scripts, weight loading, and running.
 
 MindSpeed MM FSDP2 is built on PyTorch FSDP2. On this basis, MindSpeed MM adds capabilities for the Ascend platform, including parallel state management, model registration, data registration, DCP checkpoint, recomputation, LoRA, expert parallelism, and multimodal data processing.
 
@@ -10,7 +10,7 @@ Migration work is typically divided into the following parts: model integration,
 
 Two easily confused FSDP2 usage methods coexist in the MindSpeed MM repository. They differ in training entry points, configuration files, and model/data integration methods. Before migration, you must first determine the target route. This document focuses on the new plugin-style FSDP2; new models and datasets are recommended to be integrated via this route first. The Megatron-bridged FSDP2 is a transitional form, mainly maintained for legacy entry point compatibility, and will no longer be the direction for new feature iteration. For the legacy route, refer to `docs/zh/features/parallel/fsdp2.md` and the corresponding `examples/*/fsdp2_config.yaml`.
 
-| Item | New plugin-Style FSDP2 (Main Focus) | Megatron-Bridged FSDP2 (Legacy Route) |
+| Item | New Plugin-Style FSDP2 (Main Focus) | Megatron-Bridged FSDP2 (Legacy Route) |
 |---|---|---|
 | Common entry point | `mindspeed_mm/fsdp/train/trainer.py`, or task-specific entry points under `mindspeed_mm/fsdp/tasks/*` | `pretrain_transformers.py`, `pretrain_vlm.py`, `pretrain_omni.py`, etc. |
 | Configuration form | A single top-level YAML containing top-level configuration blocks such as `parallel`, `data`, `model`, `features`, `training`, and `tools` | Main training configuration + an additional `fsdp2_config.yaml` |
@@ -47,7 +47,7 @@ Before starting development, it is recommended to prepare the following informat
 | Model I/O | Which training batch fields `forward` requires, and whether it directly returns `.loss` |
 | Weight format | Whether to load directly from Hugging Face/third-party weights, or to convert to DCP weights for meta initialization |
 | Parallelism requirements | Whether capabilities such as CP, EP, recomputation, prefetch, activation offload, and LoRA are needed |
-| Reference case | Find a case of the same modality or construction approach under`examples/<case_name>` as a baseline |
+| Reference case | Find a case of the same modality or construction approach under `examples/<case_name>` as a baseline |
 
 It is recommended to start from existing integrated cases in the repository. The table below serves only as an entry index for quickly locating similar models. Specific field reuse and route identification should be based on actual scripts, YAMLs, and model code.
 
@@ -78,7 +78,7 @@ The goal is to enable `training.plugin` to import the plugin, enable `model.mode
 | Method | Applicable Scenario | Development Focus |
 |---|---|---|
 | Custom model integration | The model body is maintained within the repository, or the source model can be refactored in the MM manner | Inherit `BaseModel` and implement `_from_config` and `from_pretrained` |
-| Transformers model integration | The model is designed based on the Hugging Face `PreTrainedModel` | Keep the Hugging Face's `from_pretrained` signature compatible, and register the model class when necessary |
+| Transformers model integration | The model is designed based on the Hugging Face `PreTrainedModel` | Keep Hugging Face's `from_pretrained` signature compatible, and register the model class when necessary |
 | Third-party model wrapper | The source model structure is not suitable for major modification | An outer adapted wrapper class is responsible for loading, field adaptation, and `.loss` output |
 
 `ModelHub.build` first attempts to call `AutoConfig.from_pretrained(model.model_name_or_path)`. If successful, it typically follows the Transformers-style build path. If it fails, it falls back to the custom model build path and invokes `from_pretrained(ModelArguments)`.
@@ -177,7 +177,7 @@ Batch field adaptation is often required during migration because the data sampl
 
 - Renaming source data fields to the names accepted by the model's `forward`.
 - In multimodal tasks, organizing text, images, audio, video, or precomputed features into a structure that the model can read directly.
-- Keep the batch as flat a dict as possible; the current `move_to_device` only handles top-level tensors, tensor lists, primitive types, and `None`. Complex nested structures must be handled in the `collate` function or at the model entry point.
+- Keep the batch dict as flat as possible; the current `move_to_device` only handles top-level tensors, tensor lists, primitive types, and `None`. Complex nested structures must be handled in the `collate` function or at the model entry point.
 - Floating-point tensors are moved to the device and cast according to `parallel.fsdp_plan.param_dtype`. Integer tensors remain as integers.
 
 Common field examples: language models commonly use `input_ids/labels/attention_mask`, image-text models commonly use `pixel_values/image_grid_thw/image_flags`, speech models commonly use `speech_feat/speech_token/text_token`, and video generation models commonly use `video_latent/prompt_embeds/timesteps`. The specific fields are determined by the current model's `forward` method.
@@ -321,7 +321,7 @@ Training and checkpoint fields:
 |---|---|
 | `training.micro_batch_size` / `gradient_accumulation_steps` | Per-rank micro batch size and gradient accumulation steps. When `gradient_accumulation_steps` is empty, the framework disables gradient accumulation. |
 | `training.init_model_with_meta_device` | Whether to first build the model structure on the meta device, used to reduce peak initialization memory for large models. |
-| `training.load`/`save` | Weight/checkpoint loading and saving paths; when empty, the corresponding action is not executed. `load` can point to a DCP directory or an Hugging Face safetensors directory. |
+| `training.load`/`save` | Weight/checkpoint loading and saving paths; when empty, the corresponding action is not executed. `load` can point to a DCP directory or a Hugging Face safetensors directory. |
 | `training.plugin` | Plugin paths for models, data, etc. that need to be imported. |
 
 Tool fields:
