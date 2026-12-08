@@ -75,6 +75,7 @@ class T2VDataset(MMBaseDataset):
         vid_img_fusion_by_splicing(bool):  videos and images are fused by splicing
         use_img_num(int): the number of fused images
         use_img_from_vid(bool): sampling some images from video
+        max_read_attempts(int): maximum sample reads including the first attempt (default: 10).
     """
 
     def __init__(
@@ -90,8 +91,12 @@ class T2VDataset(MMBaseDataset):
         vid_img_fusion_by_splicing: bool = False,
         use_img_num: int = 0,
         use_img_from_vid: bool = True,
+        max_read_attempts: int = 10,
         **kwargs,
     ):
+        if isinstance(max_read_attempts, bool) or not isinstance(max_read_attempts, int) or max_read_attempts < 1:
+            raise ValueError("max_read_attempts must be a positive integer")
+        self.max_read_attempts = max_read_attempts
         super().__init__(**basic_param)
         self.use_text_processer = use_text_processer
         self.enable_text_preprocessing = enable_text_preprocessing
@@ -149,16 +154,22 @@ class T2VDataset(MMBaseDataset):
         self.data_samples = self.video_processer.select_valid_data(self.data_samples)
 
     def __getitem__(self, index):
-        try:
-            data = self.getitem(index)
-            return data
-        except Exception as e:
-            if self.data_storage_mode == "standard":
-                path = self.data_samples[index][FILE_INFO]
-                print(f"Data {path}: the error is {e}")
-            else:
-                print(f"the error is {e}")
-            return self.__getitem__(np.random.randint(0, self.__len__() - 1))
+        for attempt in range(1, self.max_read_attempts + 1):
+            try:
+                return self.getitem(index)
+            except Exception as error:
+                size = len(self)
+                if not -size <= index < size:
+                    raise
+                if self.data_storage_mode == "standard":
+                    sample = self.data_samples[index]
+                    path = sample.get(FILE_INFO, index) if isinstance(sample, dict) else index
+                    print(f"Data {path}: the error is {error}")
+                else:
+                    print(f"the error is {error}")
+                if attempt == self.max_read_attempts:
+                    raise InterruptedError(f"T2VDataset failed to get item after {attempt} attempts") from error
+                index = np.random.randint(size)
 
     def __len__(self):
         return len(self.data_samples)
