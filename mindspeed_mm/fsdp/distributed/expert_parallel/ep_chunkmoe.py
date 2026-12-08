@@ -196,6 +196,7 @@ def post_dispatch_pre_combine(
     activation: Optional[Callable] = None,
     ep_group: Optional[dist.ProcessGroup] = None,
     fused: bool = True,
+    reuse_received_rows: bool = False,
 ):
     post_dispatch_unpermute_indices = None
     if hidden_states.shape[0] > 0:
@@ -206,7 +207,8 @@ def post_dispatch_pre_combine(
                 f"Number of experts ({num_global_experts}) must be divisible by expert parallel size ({ep_size})."
             )
         _expert_ids_per_ep_rank = torch.arange(num_global_experts, dtype=torch.int32, device=hidden_states.device) % num_local_experts
-        if FORCE_EP_BALANCE:
+        if FORCE_EP_BALANCE or reuse_received_rows:
+            # GLM can reuse the received row count without a size query.
             global_input_tokens_local_experts_indices = torch.repeat_interleave(
                 _expert_ids_per_ep_rank,
                 num_global_tokens_per_local_expert.ravel(),
@@ -214,7 +216,8 @@ def post_dispatch_pre_combine(
             )
         else:
             global_input_tokens_local_experts_indices = torch.repeat_interleave(
-                _expert_ids_per_ep_rank, num_global_tokens_per_local_expert.ravel()
+                _expert_ids_per_ep_rank,
+                num_global_tokens_per_local_expert.ravel(),
             )
         hidden_states, post_dispatch_unpermute_indices = permute(hidden_states, global_input_tokens_local_experts_indices, fused=fused)
         intermediate_hidden_states = grouped_matmul(
@@ -250,6 +253,7 @@ def make_forward_pair_closure(
     ep_group,
     fused: bool,
     num_experts: int,
+    reuse_received_rows: bool = False,
 ):
     def _inner(
         hs_c: torch.Tensor,
@@ -281,7 +285,7 @@ def make_forward_pair_closure(
         compute2_out_c = post_dispatch_pre_combine(
             a2a1_out_c, num_experts, ngt_list[c], ngs_list[c],
             fc1_weight, fc2_weight, swiglu_limit, swiglu_alpha,
-            activation, ep_group, fused
+            activation, ep_group, fused, reuse_received_rows=reuse_received_rows
         )
         comm2_c, a2a2_out_c = _A2AStart.apply(
             compute2_out_c, ep_group, input_splits_list[c], output_splits_list[c])
@@ -298,7 +302,7 @@ def make_forward_pair_closure(
             compute2_out_n = post_dispatch_pre_combine(
                 a2a1_out_n, num_experts, ngt_list[c+1], ngs_list[c+1],
                 fc1_weight, fc2_weight, swiglu_limit, swiglu_alpha,
-                activation, ep_group, fused
+                activation, ep_group, fused, reuse_received_rows=reuse_received_rows
             )
             comm2_n, a2a2_out_n = _A2AStart.apply(
                 compute2_out_n, ep_group,
@@ -344,6 +348,7 @@ def ep_chunkmoe_forward(
     seq_mask: Optional[torch.Tensor] = None,
     activation: Optional[Callable] = None,
     ep_plan: Optional[EPPlanConfig] = None,
+    reuse_received_rows: bool = False,
 ) -> torch.Tensor:
     # todo：add skip_moe_pad_tokens & ep_balance_strategy
     if FORCE_EP_BALANCE:
@@ -409,6 +414,7 @@ def ep_chunkmoe_forward(
         ep_group=ep_group,
         fused=fused,
         num_experts=num_experts,
+        reuse_received_rows=reuse_received_rows,
     )
 
     for c in range(0, num_chunks, 2):

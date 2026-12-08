@@ -114,6 +114,12 @@ _register(
 
 # MindSpeed-MM FSDP2 behavior.
 _register(
+    name="MM_UDMA_BACKEND",
+    default="cann",
+    choices=("cann", "deepep"),
+    description="Select the mc2_udma extension when it is first loaded; other dispatchers ignore this setting.",
+)
+_register(
     name="HF_SAVE_WAIT_MODE",
     default="sleep",
     converter=str,

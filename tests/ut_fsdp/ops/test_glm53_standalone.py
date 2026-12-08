@@ -60,11 +60,14 @@ def test_expert_activation_matches_split_clamp(dtype, limit):
         up = up.clamp(min=-limit, max=limit)
     reference = torch.nn.functional.silu(gate) * up
     result = activation(module, value, fused=False)
-    torch.testing.assert_close(result, reference, rtol=0, atol=0)
+    # Packed and split clamp produce different strides; CPU SiLU can differ
+    # by one FP32 rounding unit. BF16 remains exact in this contract test.
+    tolerance = dict(rtol=1e-6, atol=1e-7) if dtype == torch.float32 else dict(rtol=0, atol=0)
+    torch.testing.assert_close(result, reference, **tolerance)
     gradient = torch.randn_like(result)
     result.backward(gradient)
     reference.backward(gradient)
-    torch.testing.assert_close(value.grad, reference_input.grad, rtol=0, atol=0)
+    torch.testing.assert_close(value.grad, reference_input.grad, **tolerance)
 
 
 def test_qkv_convolution_concatenation_and_head_order():
@@ -273,6 +276,7 @@ def test_ep_forward_casts_top_k_weights_to_hidden_dtype(
     )
     expert_mod = SimpleNamespace(
         num_experts=16,
+        reuse_received_rows=False,
         hidden_dim=8,
         swiglu_limit=7.0,
         gate_up_proj=torch.zeros(2, 16, 8, dtype=in_dtype),
@@ -333,7 +337,7 @@ def test_rms_norm_gated_npu_bf16_matches_fp32_reference(monkeypatch):
     w0 = w0_data.clone().requires_grad_()
     x1, g1, w1 = [t.detach().clone().requires_grad_() for t in (x0, g0, w0)]
 
-    y_npu = fn_npu(SimpleNamespace(weight=w0, variance_epsilon=1e-6, activation="sigmoid"), x0, g0)
+    y_npu = fn_npu(SimpleNamespace(weight=w0, variance_epsilon=1e-6, activation="sigmoid", fp32_intermediates=False), x0, g0)
     y_ref = fn_ref(SimpleNamespace(weight=w1, variance_epsilon=1e-6, activation="sigmoid"), x1, g1)
     assert triton_calls == [torch.bfloat16]
     torch.testing.assert_close(y_npu, y_ref, rtol=1e-2, atol=1e-2)

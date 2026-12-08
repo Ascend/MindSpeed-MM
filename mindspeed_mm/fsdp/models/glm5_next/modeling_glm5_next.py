@@ -64,7 +64,7 @@ from transformers.vision_utils import get_vision_attention_seqlens, get_vision_p
 from .configuration_glm5_next import Glm5NextConfig, Glm5NextTextConfig, Glm5NextVisionConfig
 
 from mindspeed_mm.fsdp.utils.register import model_register
-from mindspeed_mm.fsdp.utils.device import IS_NPU_AVAILABLE
+from mindspeed_mm.fsdp.utils.device import IS_NPU_AVAILABLE, get_torch_device, is_arch35
 from mindspeed_mm.fsdp.distributed.parallel_state import get_parallel_state
 from mindspeed_mm.fsdp.distributed.context_parallel.communication import (
      gather_forward_split_backward
@@ -79,6 +79,31 @@ if IS_NPU_AVAILABLE:
     import torch_npu
 
 _KERNEL_IMPORT_ERROR: dict = {}
+
+
+def _retain_vision_inputs_until_backward(output, *vision_inputs):
+    """Keep this forward's pixel storage alive through checkpoint replay."""
+    if output is None or not output.requires_grad:
+        return
+    retained = [value for value in vision_inputs if isinstance(value, torch.Tensor)]
+    if not retained:
+        return
+
+    def release():
+        # Preloading may allocate on a different stream. Record queued compute
+        # use before dropping these references at the end of backward.
+        for value in retained:
+            if value.device.type != "cpu":
+                value.record_stream(get_torch_device().current_stream(value.device))
+        retained.clear()
+
+    def queue_release(grad):
+        if not torch._C._autograd._get_current_graph_task_keep_graph():
+            torch.autograd.Variable._execution_engine.queue_callback(release)
+        return grad
+
+    output.register_hook(queue_release)
+
 
 try:
     from mindspeed_mm.fsdp.ops.kda.triton_ascend.chunk import chunk_kda
@@ -219,6 +244,7 @@ class Glm5NextTextExperts(nn.Module):
     def __init__(self, config):
         super().__init__()
         self.num_experts = config.num_local_experts
+        self.reuse_received_rows = getattr(config, "moe_reuse_received_rows", False) and is_arch35()
         self.hidden_dim = config.hidden_size
         self.intermediate_dim = config.moe_intermediate_size
         self.gate_up_proj = nn.Parameter(torch.empty(self.num_experts, 2 * self.intermediate_dim, self.hidden_dim))
@@ -279,6 +305,7 @@ class Glm5NextTextExperts(nn.Module):
         dispatcher_kwargs = {}
         if ep_plan.dispatcher == "chunkmoe":
             dispatcher_kwargs["ep_plan"] = ep_plan
+            dispatcher_kwargs["reuse_received_rows"] = self.reuse_received_rows
         routing_weights = (
             top_k_weights.to(hidden_states.dtype)
             if (
@@ -576,11 +603,12 @@ class Glm5NextTextForgetGate(nn.Module):
 
 # @use_kernel_forward_from_hub("RMSNormGated")
 class Glm5NextTextRMSNormGated(nn.Module):
-    def __init__(self, hidden_size, eps=1e-6, **kwargs):
+    def __init__(self, hidden_size, eps=1e-6, *, fp32_intermediates=False, **kwargs):
         super().__init__()
         self.weight = nn.Parameter(torch.ones(hidden_size))
         self.variance_epsilon = eps
         self.activation = "sigmoid"
+        self.fp32_intermediates = fp32_intermediates and is_arch35()
 
     def forward(self, hidden_states, gate=None):
         input_dtype = hidden_states.dtype
@@ -595,12 +623,24 @@ class Glm5NextTextRMSNormGated(nn.Module):
             and not isinstance(self.weight, DTensor)
         ):
             try:
-                from mindspeed_mm.fsdp.ops.rmsnorm_gated.rmsnorm_gated_triton import _supported_inputs, rmsnorm_gated
+                if self.fp32_intermediates:
+                    from mindspeed_mm.fsdp.ops.rmsnorm_gated.rmsnorm_gated_a5 import _supported_inputs, rmsnorm_gated
+                else:
+                    from mindspeed_mm.fsdp.ops.rmsnorm_gated.rmsnorm_gated_triton import _supported_inputs, rmsnorm_gated
             except ImportError:
                 pass
             else:
                 if _supported_inputs(hidden_states, gate, self.weight):
-                    return rmsnorm_gated(hidden_states, gate, self.weight, self.variance_epsilon, self.activation)
+                    if not self.fp32_intermediates:
+                        # Keep the existing default call and cast semantics.
+                        return rmsnorm_gated(hidden_states, gate, self.weight, self.variance_epsilon, self.activation)
+                    if hidden_states.device.type == "npu" and all(
+                        tensor.is_contiguous() and torch_npu.get_npu_format(tensor) in (0, 2)
+                        for tensor in (hidden_states, gate, self.weight)
+                    ):
+                        return rmsnorm_gated(
+                            hidden_states, gate, self.weight, self.variance_epsilon, self.activation,
+                        )
 
         hidden_states = hidden_states.to(torch.float32)
         if IS_NPU_AVAILABLE:
@@ -887,7 +927,10 @@ class Glm5NextTextLinearAttention(nn.Module):
 
         self.g_a_proj = nn.Linear(self.hidden_size, self.head_dim, bias=False)
         self.g_b_proj = nn.Linear(self.head_dim, self.qkv_dim, bias=False)
-        self.o_norm = Glm5NextTextRMSNormGated(self.head_dim, eps=self.layer_norm_epsilon)
+        self.o_norm = Glm5NextTextRMSNormGated(
+            self.head_dim, eps=self.layer_norm_epsilon,
+            fp32_intermediates=getattr(config, "kda_fp32_rmsnorm_gated", False),
+        )
         self.o_proj = nn.Linear(self.qkv_dim, self.hidden_size, bias=False)
 
         self.layer_type = config.layer_types[layer_idx]
@@ -2626,8 +2669,29 @@ def rotate_half(x):
 
 
 def apply_rotary_pos_emb_vision(
-    q: torch.Tensor, k: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor
+    q: torch.Tensor, k: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor, *, use_fused: bool = False
 ) -> tuple[torch.Tensor, torch.Tensor]:
+    # Preserve the validated GLM vision BF16 path without changing other devices
+    # or layouts. RotaryMul consumes [tokens, heads, head_dim] directly.
+    if (
+        use_fused
+        and is_arch35()
+        and IS_NPU_AVAILABLE
+        and q.device.type == "npu"
+        and k.device == cos.device == sin.device == q.device
+        and q.dtype == k.dtype == torch.bfloat16
+        and cos.dtype == sin.dtype == torch.float32
+        and q.ndim == 3
+        and q.shape == k.shape
+        and q.shape[-1] == 64
+        and cos.shape == sin.shape == (q.shape[0], q.shape[-1])
+    ):
+        rotary_cos = cos.unsqueeze(-2).contiguous()
+        rotary_sin = sin.unsqueeze(-2).contiguous()
+        return (
+            torch_npu.npu_rotary_mul(q, rotary_cos, rotary_sin),
+            torch_npu.npu_rotary_mul(k, rotary_cos, rotary_sin),
+        )
     orig_q_dtype = q.dtype
     orig_k_dtype = k.dtype
     q, k = q.float(), k.float()
@@ -2674,7 +2738,10 @@ class Glm5NextVisionAttention(nn.Module):
         key_states = self.k_norm(key_states)
 
         cos, sin = position_embeddings
-        query_states, key_states = apply_rotary_pos_emb_vision(query_states, key_states, cos, sin)
+        query_states, key_states = apply_rotary_pos_emb_vision(
+            query_states, key_states, cos, sin,
+            use_fused=getattr(self.config, "use_fused_vision_rope", False),
+        )
         query_states = query_states.transpose(0, 1).unsqueeze(0)
         key_states = key_states.transpose(0, 1).unsqueeze(0)
         value_states = value_states.transpose(0, 1).unsqueeze(0)
@@ -3210,6 +3277,19 @@ class Glm5NextForConditionalGeneration(Glm5NextPreTrainedModel, GenerationMixin)
 
     @staticmethod
     def overwrite_transformer_config(transformer_config, model_args, feature_args):
+        # These additions are opt-in and validated once, before model creation.
+        # Existing configurations and generic operator defaults stay unchanged.
+        for name in ("use_fused_vision_rope", "retain_vision_inputs_until_backward",
+                     "moe_reuse_received_rows", "kda_fp32_rmsnorm_gated"):
+            enabled = getattr(model_args, name, False)
+            if type(enabled) is not bool:
+                raise ValueError(f"model.{name} must be a boolean.")
+            if enabled and not is_arch35():
+                raise ValueError(f"model.{name} is supported only on Ascend 950PR&950DT products.")
+            setattr(transformer_config, name, enabled)
+            setattr(transformer_config.text_config, name, enabled)
+            if hasattr(transformer_config, "vision_config"):
+                setattr(transformer_config.vision_config, name, enabled)
         # chunkloss
         transformer_config.text_config.enable_chunk_loss = getattr(feature_args, "enable_chunk_loss", False)
         transformer_config.text_config.enable_dynamic_chunk_loss = getattr(feature_args, "enable_dynamic_chunk_loss", False)
@@ -3375,6 +3455,11 @@ class Glm5NextForConditionalGeneration(Glm5NextPreTrainedModel, GenerationMixin)
         if loss is not None and ps.is_cp_enable():
             loss = gather_forward_split_backward(loss.unsqueeze(0), ps.get_cp_group(), dim=0)
             loss = loss.sum()
+
+        if self.training and getattr(self.config, "retain_vision_inputs_until_backward", False) and is_arch35():
+            _retain_vision_inputs_until_backward(
+                logits if logits is not None else loss, pixel_values, pixel_values_videos
+            )
 
         return MoeCausalLMOutputWithPast(
             loss=loss,

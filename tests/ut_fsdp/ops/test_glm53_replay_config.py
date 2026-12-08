@@ -19,7 +19,9 @@ class ReplayConfigTest(unittest.TestCase):
                         if isinstance(node, ast.FunctionDef) and node.name == "overwrite_transformer_config")
         function.decorator_list = []
         self.load_replay = Mock()
-        namespace = dict(logger=logging.getLogger(__name__), load_mhc_replay_op=self.load_replay)
+        self.is_arch35 = Mock(return_value=True)
+        namespace = dict(logger=logging.getLogger(__name__), load_mhc_replay_op=self.load_replay,
+                         is_arch35=self.is_arch35)
         namespace.update(IMPL_EAGER="eager", IMPL_TRITON="triton", IMPL_ASCENDC="ascendc",
                          IMPL_DENSE="dense", IMPL_FOR_KDA=("eager", "triton", "ascendc"),
                          IMPL_FOR_CAUSAL_CONV=("eager", "triton", "ascendc"),
@@ -56,6 +58,30 @@ class ReplayConfigTest(unittest.TestCase):
         self.apply(scopes=[self.scope])
         self.assertFalse(self.apply().text_config._mhc_pre_op_replay)
         self.assertEqual(self.load_replay.call_count, 1)
+
+    def test_vision_rope_is_opt_in_and_config_can_be_reused(self):
+        self.config.vision_config = SimpleNamespace()
+        self.apply()
+        self.assertFalse(self.config.vision_config.use_fused_vision_rope)
+        self.overwrite(self.config, SimpleNamespace(use_fused_vision_rope=True), SimpleNamespace())
+        self.assertTrue(self.config.vision_config.use_fused_vision_rope)
+        self.apply()
+        self.assertFalse(self.config.vision_config.use_fused_vision_rope)
+
+    def test_vision_rope_rejects_non_boolean_setting(self):
+        with self.assertRaisesRegex(ValueError, "must be a boolean"):
+            self.overwrite(self.config, SimpleNamespace(use_fused_vision_rope="false"), SimpleNamespace())
+
+    def test_a3_keeps_defaults_and_rejects_a5_only_options(self):
+        self.is_arch35.return_value = False
+        self.config.vision_config = SimpleNamespace()
+        result = self.apply()
+        for name in ("use_fused_vision_rope", "retain_vision_inputs_until_backward",
+                     "moe_reuse_received_rows", "kda_fp32_rmsnorm_gated"):
+            with self.subTest(name=name):
+                self.assertFalse(getattr(result.text_config, name))
+                with self.assertRaisesRegex(ValueError, "only on Ascend 950PR"):
+                    self.overwrite(self.config, SimpleNamespace(**{name: True}), SimpleNamespace())
 
 
 if __name__ == "__main__":

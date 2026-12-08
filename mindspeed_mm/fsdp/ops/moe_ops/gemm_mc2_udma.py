@@ -38,7 +38,8 @@ import socket
 import torch
 import torch.distributed as dist
 
-from mindspeed_mm.fsdp.utils.device import IS_NPU_AVAILABLE
+from mindspeed_mm.fsdp.utils.device import IS_NPU_AVAILABLE, is_arch35
+from mindspeed_mm.fsdp import envs
 
 from torch.library import custom_op
 
@@ -47,22 +48,34 @@ if IS_NPU_AVAILABLE:
     import torch_npu
 
 
-_UDMA_MODULE_NAME = "ops_transformer_catccos_udma"
+def _get_udma_backend() -> str:
+    return envs.MM_UDMA_BACKEND
+
+
+# Select only when UDMA is requested; unrelated EP dispatchers must not validate it.
+_USE_DEEPEP = False
 _udma_module: Optional[ModuleType] = None
 _udma_initialized = False
+_udma_group = None
+_udma_generation = 0
 _udma_lock = threading.Lock()
 
 
 def _load_udma_module() -> ModuleType:
-    global _udma_module
+    global _udma_module, _USE_DEEPEP
     if _udma_module is None:
+        use_deepep = _get_udma_backend() == "deepep"
+        if use_deepep and not is_arch35():
+            raise RuntimeError("MM_UDMA_BACKEND=deepep is supported only on Ascend 950PR&950DT products.")
+        module_name = "deep_ep_experimental.ep_gmm_fused" if use_deepep else "ops_transformer_catccos_udma"
         try:
-            _udma_module = importlib.import_module(_UDMA_MODULE_NAME)
+            _udma_module = importlib.import_module(module_name)
         except ImportError as exc:
             raise RuntimeError(
-                f"{_UDMA_MODULE_NAME} is required when "
-                "moe_token_dispatcher_type=alltoall_mc2_udma."
+                f"{module_name} is required when "
+                "parallel.ep_plan.dispatcher=mc2_udma."
             ) from exc
+        _USE_DEEPEP = use_deepep
     return _udma_module
 
 
@@ -81,14 +94,15 @@ def initialize_udma_group(group) -> ModuleType:
     Call on all ranks after device selection and EP process-group creation,
     before any forward/backward execution or graph capture.
     """
-    global _udma_initialized
-    if _udma_initialized:
-        return _load_udma_module()
+    global _udma_initialized, _udma_group, _udma_generation
     if not dist.is_initialized():
         raise RuntimeError("torch.distributed must be initialized before the UDMA communication group.")
-
-    ep_rank = dist.get_rank(group)
-    ep_world_size = dist.get_world_size(group)
+    # Validate before loading the wheel or changing its communication domain.
+    ep_world_size, ep_rank = _validate_group_layout(group)
+    if _udma_initialized:
+        if _USE_DEEPEP and group is not _udma_group:
+            raise RuntimeError("Destroy the existing DeepEP UDMA domain before changing EP groups.")
+        return _load_udma_module()
     local_rank = _get_local_rank()
     global_rank = dist.get_rank()
 
@@ -103,6 +117,17 @@ def initialize_udma_group(group) -> ModuleType:
 
     with _udma_lock:
         udma = _load_udma_module()
+        if _USE_DEEPEP:
+            if _udma_initialized and group is not _udma_group:
+                raise RuntimeError("Destroy the existing DeepEP UDMA domain before changing EP groups.")
+            if not _udma_initialized:
+                udma.init_udma_group(group=group, local_rank=local_rank)
+                _udma_group = group
+                _udma_generation += 1
+                _udma_initialized = True
+                # DeepEP cleanup must be coordinated by the caller, not run
+                # implicitly on whichever rank happens to exit first.
+            return udma
         root_rank = dist.get_global_rank(group, 0)
 
         # SHMEM bootstrap requires one reachable numeric IPv4 address shared by all EP ranks.
@@ -170,19 +195,23 @@ def _get_initialized_udma_module() -> ModuleType:
 
 def destroy_udma_group() -> None:
     """Destroy the process-wide UDMA group if it was initialized."""
-    global _udma_initialized
+    global _udma_initialized, _udma_group, _udma_generation
     with _udma_lock:
         if _udma_initialized:
             _load_udma_module().destroy_udma_group()
             _udma_initialized = False
+            _udma_group = None
+            _udma_generation += 1
 
 
-def _validate_group(group: dist.ProcessGroup) -> tuple[int, int]:
+def _validate_group_layout(group: dist.ProcessGroup) -> tuple[int, int]:
+    """Check EP membership and layout without requiring an initialized UDMA domain."""
     if group is None:
         raise ValueError("UDMA MC2 requires an expert-parallel process group.")
-
     ep_size = dist.get_world_size(group)
     ep_rank = dist.get_rank(group)
+    if ep_size <= 0 or not 0 <= ep_rank < ep_size:
+        raise ValueError("UDMA MC2 requires the current rank to be a member of a nonempty EP group.")
     if hasattr(dist, "get_process_group_ranks"):
         group_ranks = list(dist.get_process_group_ranks(group))
         global_rank = dist.get_rank()
@@ -194,6 +223,23 @@ def _validate_group(group: dist.ProcessGroup) -> tuple[int, int]:
                 "contiguous, EP-size-aligned global ranks."
             )
     return ep_size, ep_rank
+
+
+def _validate_group(group: dist.ProcessGroup) -> tuple[int, int]:
+    if group is None:
+        raise ValueError("UDMA MC2 requires an expert-parallel process group.")
+    if _USE_DEEPEP and (not _udma_initialized or group is not _udma_group):
+        raise RuntimeError("DeepEP UDMA requires the currently initialized EP group.")
+    return _validate_group_layout(group)
+
+
+def _validate_backward_group(ctx) -> None:
+    if ctx.udma_generation is not None and (
+        not _udma_initialized
+        or ctx.udma_generation != _udma_generation
+        or ctx.udma_group is not _udma_group
+    ):
+        raise RuntimeError("DeepEP UDMA domain changed after forward; cannot run backward on the old graph.")
 
 
 def _check_counts(
@@ -275,6 +321,13 @@ def udma_all2allv_gmm_op(
         output_all_to_allv: bool
 ) -> tuple[torch.Tensor, torch.Tensor]:
     udma = _get_initialized_udma_module()
+    if _USE_DEEPEP:
+        return udma.alltoallv_gmm(
+            inputs.contiguous(), weights,
+            local_tokens.to(torch.int64), global_tokens.to(torch.int64),
+            ep_size=ep_size, expert_num=expert_num,
+            received_rows=received_rows, output_all_to_allv=output_all_to_allv,
+        )
     return udma.all_to_allv_grouped_mat_mul(
         inputs,
         weights,
@@ -342,6 +395,12 @@ def udma_gmm_all2allv_op(
 ) -> torch.Tensor:
     udma = _get_initialized_udma_module()
     out = inputs.new_empty((output_rows, weights.shape[-1]))
+    if _USE_DEEPEP:
+        return udma.gmm_alltoallv(
+            inputs.contiguous(), weights,
+            local_tokens.to(torch.int64), global_tokens.to(torch.int64),
+            ep_size=ep_size, expert_num=expert_num, out=out,
+        )
     return udma.grouped_mat_mul_all_to_allv(
         inputs,
         weights,
@@ -423,12 +482,15 @@ class AllToAllGroupedMatmul(torch.autograd.Function):
         ctx.save_for_backward(weights, send_counts, recv_counts, permute_output)
         ctx.ep_size = ep_size
         ctx.expert_num = expert_num
+        ctx.udma_group = group
+        ctx.udma_generation = _udma_generation if _USE_DEEPEP else None
         # The inverse communication returns one gradient row per input row.
         ctx.input_rows = inputs.shape[0]
         return output, None
 
     @staticmethod
     def backward(ctx, output_grad, shared_output_grad):
+        _validate_backward_group(ctx)
         weights, send_counts, recv_counts, permute_output = ctx.saved_tensors
         inputs_grad = _grouped_matmul_all2all(
             output_grad,
@@ -469,12 +531,15 @@ class GroupedMatmulAllToAll(torch.autograd.Function):
         ctx.save_for_backward(inputs, weights, send_counts, recv_counts)
         ctx.ep_size = ep_size
         ctx.expert_num = expert_num
+        ctx.udma_group = group
+        ctx.udma_generation = _udma_generation if _USE_DEEPEP else None
         # The inverse communication returns one gradient row per input row.
         ctx.input_rows = inputs.shape[0]
         return output, None
 
     @staticmethod
     def backward(ctx, output_grad, shared_output_grad):
+        _validate_backward_group(ctx)
         inputs, weights, send_counts, recv_counts = ctx.saved_tensors
         inputs_grad, permute_grad = _all2all_grouped_matmul(
             output_grad,
