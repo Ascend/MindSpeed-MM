@@ -433,10 +433,9 @@ class Trainer:
 
         # Store the frozen base weights in param_dtype (e.g. bf16) to halve the
         # memory of the base model. The LoRA adapters keep their fp32 native
-        # master weights and are wrapped in their own bf16 FSDP groups (see
-        # fully_shard_lora_modules), so the whole forward/backward pass runs in
-        # bf16 while the fp32 master weights of the trainable adapters are
-        # preserved for the optimizer.
+        # master weights in the FSDP group of their parent module, so the whole
+        # forward/backward pass runs in bf16 while the fp32 master weights of
+        # the trainable adapters are preserved for the optimizer.
         base_dtype = get_dtype(self.args.parallel.fsdp_plan.param_dtype) if self.args.parallel.fsdp_plan.param_dtype else None
         if base_dtype is not None:
             for name, param in model.named_parameters():

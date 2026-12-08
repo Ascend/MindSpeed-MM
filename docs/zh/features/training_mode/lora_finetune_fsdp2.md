@@ -175,7 +175,7 @@ qwen3vl、qwen3.5、qwen3.6、qwen3.8、qwen3omni
 
 - **依赖安装**：FSDP2 LoRA 微调依赖 `peft` 库，请确保已安装：`pip install peft`
 - **冻结模块**：开启 LoRA 微调后，基础模型参数会被自动冻结，仅 LoRA 适配器参数参与训练
-- **精度处理**：LoRA 参数会自动转换为 `float32` 精度进行训练，以保证训练稳定性
+- **精度处理**：LoRA 参数会自动转换为 `float32` 精度进行训练，以保证训练稳定性。FSDP2 将 LoRA 参数交由所属的父模块参数组管理，前反向按 `param_dtype` 计算，优化器仍使用 FP32 分片参数，无需为 LoRA 单独配置 FSDP 参数组或 hook。
 - **权重验证**：训练启动时会自动验证 LoRA 权重是否包含 NaN 或 Inf 值
 - **分布式训练**：在 FSDP2 分布式训练环境下，LoRA 权重保存会自动处理 DTensor 分片，无需额外配置
 - **与 Megatron 后端的区别**：FSDP2 后端使用 YAML 配置方式，而非命令行参数（如 `--lora-r`、`--lora-alpha` 等）

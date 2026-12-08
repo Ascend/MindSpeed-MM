@@ -97,3 +97,4 @@ hidden_states = decoder_layer(
 ### 已知约束
 
 - 框架不校验ChunkMBS与recompute / activation offload的开启关系；若未同开，各微块激活会在反向前全部驻留显存，显存收益将消失。
+- 当 checkpoint Block 内存在通过 `parallel.fsdp_plan.apply_modules` 显式分片的嵌套模块（如 `linear_attn`、`mlp.experts`）时，需要将父 Block 配置到 `parallel.fsdp_plan.hook_modules`，确保反向重计算前嵌套参数正确 unshard。LoRA 参数由所属 FSDP 参数组统一管理，无需仅因使用 LoRA 而额外配置 hook。
