@@ -1403,10 +1403,12 @@ class Qwen3ASRForConditionalGeneration(Qwen3ASRPreTrainedModel, GenerationMixin)
         self,
         input_ids: Optional[torch.Tensor] = None,
         max_new_tokens: int = 4096,
-        eos_token_id: int | list[int] = [151645, 151643],
+        eos_token_id: int | list[int] | tuple[int, int] | None = (151645, 151643),
         **kwargs,
     ):
         shared_kwargs = {}
+        if isinstance(eos_token_id, tuple):
+            eos_token_id = list(eos_token_id)
         thinker_kwargs = {
             "max_new_tokens": max_new_tokens,
             "eos_token_id": eos_token_id,
