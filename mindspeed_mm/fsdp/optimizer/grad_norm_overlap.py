@@ -32,13 +32,16 @@ The manager is FSDP-agnostic: the fully_shard patch layer extracts plain
 version table of its own — torch versions without a patched post_backward
 simply never get the hook, and configure() keeps the feature off.
 
-Bitwise-identity design: both paths only compute *per-tensor* p-norms in fp32
-(the dtype=torch.float32 arg hits the same kernel as fp32 inputs, so
-uniform-fp32 groups are unaffected); the consumer reassembles the full norm
-list in the original `model.parameters()` order, groups by the grads'
-(device, dtype) exactly like the serial `_local_pth_sum`, and reduces with
-the same kernels/values/order, so the result is bitwise identical by
-construction for uniform-dtype models. Mixed-dtype models (more than one
+Consistency design: both paths compute *per-tensor* p-norms in fp32 through the
+same `foreach_norm_by_chunk` helper (fp32 groups take the exact baseline
+foreach kernel; on NPU a group that needs a dtype cast is computed chunk by
+chunk, so no fp32 copy of the whole group is materialized — issue #859); the
+consumer reassembles the full norm list in the original `model.parameters()`
+order, groups by the grads' (device, dtype) exactly like the serial
+`_local_pth_sum`, and reduces with the same kernels/values/order, so serial and
+overlap stay bitwise identical by construction for uniform-dtype models. A
+chunked, dtype-cast group is numerically equivalent to, but not bitwise equal
+with, the old materialize-then-norm baseline. Mixed-dtype models (more than one
 grad dtype on the same device) are NOT reassembled: the serial path
 materializes every grad to fp32 first (single group per device), which
 changes summation order, so consume() falls back to the serial path there
@@ -66,6 +69,7 @@ from typing import List, Optional
 
 import torch
 
+from mindspeed_mm.fsdp.optimizer.norm_utils import foreach_norm_by_chunk
 from mindspeed_mm.fsdp.utils.device import (
     create_event,
     create_stream,
@@ -149,10 +153,10 @@ class _GradNormOverlapManager:
             stream.wait_event(post_reduce_event)  # this group's RS/accumulate writes
             grads = [j[1] for j in dev_jobs]  # grads stay alive via sharded_param refs
             with torch.no_grad():
-                # Always compute in fp32: for fp32 inputs the dtype arg selects the
-                # same kernel bitwise (probe-verified); for anything else it matches
-                # the serial path, which computes every non-fp32 group in fp32.
-                norms = torch._foreach_norm(grads, self._SUPPORTED_P, dtype=torch.float32)
+                # Always compute in fp32 through the same helper as the serial path:
+                # on NPU this chunks dtype-cast groups instead of materializing an
+                # fp32 copy of the whole group (issue #859).
+                norms = foreach_norm_by_chunk(grads, self._SUPPORTED_P)
             for (param, local), norm in zip(dev_jobs, norms):
                 key = (local.device, local.dtype)
                 self._norms[id(param)] = (key, norm)  # overwrite: last invocation wins
@@ -177,8 +181,8 @@ class _GradNormOverlapManager:
                 grads = [j[1] for j in jobs]  # refs held by the job until read is done
                 if grads:
                     with torch.no_grad():
-                        # Same fp32 rule as the device path (see _record_device).
-                        norms = torch._foreach_norm(grads, self._SUPPORTED_P, dtype=torch.float32)
+                        # Same helper as the device path (see _record_device).
+                        norms = foreach_norm_by_chunk(grads, self._SUPPORTED_P)
                     for (param, local, _), n in zip(jobs, norms):
                         key = (local.device, local.dtype)
                         self._norms[id(param)] = (key, n)  # overwrite: last invocation wins

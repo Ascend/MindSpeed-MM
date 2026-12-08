@@ -33,6 +33,7 @@ from mindspeed_mm.fsdp.distributed.vocab_parallel.vocab_sparse_grad import (
     get_vocab_embeddings,
 )
 from mindspeed_mm.fsdp.optimizer.grad_norm_overlap import manager as _grad_norm_overlap_mgr
+from mindspeed_mm.fsdp.optimizer.norm_utils import foreach_norm_by_chunk
 from mindspeed_mm.fsdp.utils.device import get_device_type
 
 
@@ -188,17 +189,18 @@ def _local_pth_sum(params: List[torch.nn.Parameter], p: float) -> torch.Tensor:
     for (device, dtype), ([device_grads_local], _) in grouped_grads_local.items():
         if _has_foreach_support(device_grads_local, device) or _device_has_foreach_support(device):
             # fp32 groups take the exact baseline kernel; only non-fp32 groups use the
-            # probe-verified dtype=fp32 direct-compute path.
+            # chunked helper, because torch._foreach_norm(..., dtype=fp32) materializes
+            # fp32 copies for the whole group on NPU (issue #859).
             if dtype == torch.float32:
                 norms = torch._foreach_norm(device_grads_local, p)
             else:
-                norms = torch._foreach_norm(device_grads_local, p, dtype=torch.float32)
+                norms = foreach_norm_by_chunk(device_grads_local, p)
             out = torch._foreach_pow_(norms, p)
             res += torch.sum(torch.stack(out)).to(default_device)
         else:
-            for grad_local in device_grads_local:
-                gn = torch.norm(grad_local.to(torch.float32), p=p)
-                res = res + (gn**p).to(default_device)
+            norms = foreach_norm_by_chunk(device_grads_local, p)
+            for norm in norms:
+                res = res + (norm ** p).to(default_device)
     return res
 
 
