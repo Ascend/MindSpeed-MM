@@ -1,0 +1,119 @@
+# Single-node, eight-NPU full-model training configuration.
+parallel:
+  tensor_parallel_size: 1
+  fully_shard_parallel_size: 8
+  data_parallel_size: 4
+  fsdp_plan:
+    apply_modules:
+      - vision_model.embeddings
+      - vision_model.encoder
+      - mlp1
+      - language_model.model.layers.{*}
+      - language_model.lm_head
+    param_dtype: bf16
+    reduce_dtype: fp32
+    num_to_forward_prefetch: 0
+    num_to_backward_prefetch: 2
+    reshard_after_forward: true
+  ring_attention_size: 1
+  ulysses_parallel_size: 2
+  expert_parallel_size: 2
+  expert_fully_shard_parallel_size: 4
+  expert_data_parallel_size: 1
+  ep_plan:
+    apply_modules:
+      - language_model.model.layers.{*}.mlp.experts
+    dispatcher: alltoall
+
+data:
+  dataset_param:
+    dataset_type: internvl3_5
+    basic_parameters:
+      data_path: dataset/playground/opensource/sharegpt4v_instruct_gpt4-vision_cap100k.jsonl
+      data_folder: dataset/playground/data
+    preprocess_parameters:
+      tokenizer_path: &HF_MODEL_LOAD_PATH ckpt/hf_path/InternVL3_5-30B-A3B-Instruct
+      cutoff_len: 1024
+      image_size: 448
+      patch_size: 14
+      down_sample_ratio: 0.5
+      max_dynamic_patch: 1
+      group_by_length: true
+  dataloader_param:
+    pin_memory: true
+    shuffle: true
+    dataloader_mode: sampler
+    drop_last: true
+    sampler_type: BaseRandomBatchSampler
+    num_workers: 4
+    collate_param:
+      collator_id: internvl3_5
+    enable_preload: false
+
+model:
+  model_id: internvl3_5
+  model_name_or_path: *HF_MODEL_LOAD_PATH
+  dtype: fp32
+  trust_remote_code: false
+  attn_implementation: flash_attention_2
+  num_hidden_layers: null
+  img_context_token_id: 151671
+  freeze: []
+
+features:
+  loss_cfg:
+    loss_type: per_sample_loss
+    router_aux_loss_coef: 0.0
+  recompute: true
+  recompute_plan:
+    apply_modules:
+      - vision_model.encoder.layers.{*}
+      - language_model.model.layers.{*}
+  enable_chunk_loss: true
+  chunkloss_plan:
+    apply_module: language_model.lm_head
+    chunk_size: 512
+  enable_activation_offload: true
+  activation_offload_plan:
+    apply_modules:
+      - vision_model.encoder.layers.{*}
+      - language_model.model.layers.{*}
+
+training:
+  # Global batch size = micro batch size * DP size * gradient accumulation steps.
+  micro_batch_size: 1
+  gradient_accumulation_steps: 1
+  seed: 42
+  lr: 1.0e-5
+  lr_decay_style: cosine
+  lr_warmup_ratio: 0.1
+  weight_decay: 0
+  adam_beta1: 0.9
+  adam_beta2: 0.999
+  adam_eps: 1.0e-8
+  train_iters: 100000
+  clip_grad: 0.0
+  init_model_with_meta_device: true
+  optimizer: adamw
+  adam_fused: true
+  save_interval: 100000
+  log_interval: 1
+  no_load_optim: true
+  no_load_rng: true
+  no_save_optim: true
+  no_save_rng: true
+  load: ckpt/convert_path/InternVL3_5-30B-A3B-Instruct
+  load_format: dcp
+  load_strict: true
+  save: ckpt/save_path/InternVL3_5-30B-A3B-Instruct
+  save_format: dcp
+  use_deter_comp: false
+  plugin:
+    - mindspeed_mm/fsdp/models/internvl3_5
+    - mindspeed_mm/fsdp/data/datasets/internvl3_5
+
+tools:
+  profile:
+    enable: false
+  memory_profile:
+    enable: false
