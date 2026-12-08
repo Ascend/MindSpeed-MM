@@ -39,8 +39,9 @@ logdir=logs/qwen3_5
 logfile=qwen3_5_4B_$(date +%Y%m%d_%H%M%S)
 mkdir -p $logdir
 
+set -o pipefail
 torchrun $DISTRIBUTED_ARGS mindspeed_mm/fsdp/train/trainer.py  $config_path \
-    2>&1 | tee ${logdir}/${logfile}.log
+    2>&1 | tee ${logdir}/${logfile}.log || exit "$?"
 
 STEP_TIME=`grep "elapsed time per iteration" ${logdir}/${logfile}.log | awk -F 'elapsed time per iteration [(]ms[)]:' '{print$2}' | awk -F '|' '{print$1}' | head -n 200 | tail -n 10 | awk '{sum+=$1} END {if (NR != 0) printf("%.1f",sum/NR)}'`
 GBS=`grep "global batch size" ${logdir}/${logfile}.log | awk -F 'global batch size:' '{print$2}' | awk -F '|' '{print$1}' | head -n 1 | awk '{print $1}'`
