@@ -168,6 +168,92 @@ def _ulysses_local_slice(x: torch.Tensor, ps, total_size: int, dim: int) -> torc
     return x.narrow(dim, offset, sizes[rank]).contiguous()
 
 
+def _normalize_packed_cu_seqlens(
+    cu_seqlens: torch.Tensor,
+    batch_size: int,
+    seq_len: int,
+    device: torch.device,
+) -> tuple[torch.Tensor, torch.Tensor, int]:
+    """Normalize collator packed boundaries for GDN and TND attention.
+
+    The collator currently emits ``[1, N + 1]`` boundaries.  Supporting a
+    one-dimensional tensor and one row per batch keeps the model compatible
+    with callers that construct packed batches directly.  The final boundary
+    covers right padding so the varlen kernels describe the complete input
+    tensor.
+    """
+    if not isinstance(cu_seqlens, torch.Tensor):
+        cu_seqlens = torch.as_tensor(cu_seqlens, device=device)
+    # ``Tensor.to`` can return the input object when dtype and device already
+    # match.  Clone before extending the final boundary so model-side padding
+    # normalization never mutates the collator-owned tensor in ``kwargs``.
+    cu_seqlens = cu_seqlens.to(device=device, dtype=torch.int64).clone()
+    if cu_seqlens.ndim == 1:
+        rows = cu_seqlens.unsqueeze(0)
+    elif cu_seqlens.ndim == 2:
+        rows = cu_seqlens
+    else:
+        raise ValueError(f"Packed cu_seqlens must be 1-D or 2-D, got shape {tuple(cu_seqlens.shape)}")
+    if rows.shape[0] == 1 and batch_size > 1:
+        rows = rows.expand(batch_size, -1).clone()
+    elif rows.shape[0] != batch_size:
+        raise ValueError(
+            f"Packed cu_seqlens has {rows.shape[0]} rows, but the input batch has {batch_size} samples"
+        )
+    if rows.shape[1] < 2:
+        raise ValueError("Packed cu_seqlens must contain at least one sequence boundary")
+    if torch.any(rows[:, 0] != 0) or torch.any(rows[:, 1:] <= rows[:, :-1]):
+        raise ValueError("Packed cu_seqlens must start at zero and have strictly increasing boundaries")
+    if torch.any(rows[:, -1] > seq_len):
+        raise ValueError(
+            f"Packed cu_seqlens ends beyond the input sequence length {seq_len}"
+        )
+
+    rows[:, -1] = seq_len
+    lengths = rows[:, 1:] - rows[:, :-1]
+    max_length = int(lengths.max().item())
+    global_cu = torch.cat(
+        [row if batch_idx == 0 else row[1:] + batch_idx * seq_len for batch_idx, row in enumerate(rows)]
+    )
+    return rows, global_cu, max_length
+
+
+def _build_packed_qsa_mask(
+    attention_mask: torch.Tensor | None,
+    packed_rows: torch.Tensor,
+    seq_len: int,
+) -> torch.Tensor:
+    """Build the bool allowed-token mask expected by the QSA indexer."""
+    batch_size = packed_rows.shape[0]
+    device = packed_rows.device
+    if attention_mask is None:
+        valid_tokens = torch.ones((batch_size, seq_len), dtype=torch.bool, device=device)
+    elif attention_mask.ndim == 2:
+        valid_tokens = attention_mask.to(device=device, dtype=torch.bool)
+    else:
+        raise ValueError("Packed Qwen4Exp attention_mask must be a [batch, sequence] padding mask")
+    if valid_tokens.shape != (batch_size, seq_len):
+        raise ValueError(
+            f"Packed attention_mask must have shape {(batch_size, seq_len)}, got {tuple(valid_tokens.shape)}"
+        )
+
+    positions = torch.arange(seq_len, device=device)
+    causal = positions[None, :] <= positions[:, None]
+    mask = torch.zeros((batch_size, 1, seq_len, seq_len), dtype=torch.bool, device=device)
+    for batch_idx, row in enumerate(packed_rows):
+        segment_ids = torch.zeros(seq_len, dtype=torch.long, device=device)
+        for segment_idx, (start, end) in enumerate(zip(row[:-1], row[1:])):
+            segment_ids[start:end] = segment_idx
+        same_segment = segment_ids[:, None] == segment_ids[None, :]
+        mask[batch_idx, 0] = (
+            causal
+            & same_segment
+            & valid_tokens[batch_idx][None, :]
+            & valid_tokens[batch_idx][:, None]
+        )
+    return mask
+
+
 class Qwen4ExpTextRotaryEmbedding(nn.Module):
     def __init__(self, config: Qwen4ExpTextConfig, device=None):
         super().__init__()
@@ -1013,8 +1099,9 @@ class Qwen4ExpTextQSAIndexer(nn.Module):
         self,
         hidden_states: torch.Tensor,
         position_embeddings: tuple[torch.Tensor, torch.Tensor],
-        attention_mask: torch.Tensor,
+        attention_mask: torch.Tensor | None,
         past_key_values: Cache | None,
+        packed_rows: torch.Tensor | None = None,
         return_block_ids: bool = False,
     ) -> torch.Tensor:
 
@@ -1022,7 +1109,7 @@ class Qwen4ExpTextQSAIndexer(nn.Module):
             from mindspeed_mm.fsdp.ops.qsa.ascendc.qsa_indexer import qwen4_exp_qsa_indexer_forward_lightning
             return qwen4_exp_qsa_indexer_forward_lightning(
                 self, hidden_states, position_embeddings, attention_mask, past_key_values,
-                return_block_ids=return_block_ids,
+                return_block_ids=return_block_ids, packed_rows=packed_rows,
             )
 
         batch_size, seq_length, _ = hidden_states.shape
@@ -1161,11 +1248,13 @@ def eager_attention_forward(
 def qsa_flash_attention_forward(
     module, query, key, value, attention_mask, dropout=0.0, scaling=None, **kwargs,
 ):
-    """BNSD -> BSND using CANN FA/FA-grad with an uncompressed QSA mask.
+    """Run QSA Flash Attention with an uncompressed mask.
 
     Unlike the shared FlashAttention wrapper, this path never substitutes a
     causal template for the per-sample QSA mask. Boolean input means allowed;
-    additive input uses zero for allowed and nonzero for masked positions.
+    additive input uses zero for allowed and nonzero for masked positions.  A
+    packed call is flattened to TND so CANN can reset attention at every
+    ``cu_seq_lens_q/k`` boundary.
     """
     if query.device.type != "npu":
         raise NotImplementedError("QSA flash_attention_2 currently requires NPU")
@@ -1189,12 +1278,56 @@ def qsa_flash_attention_forward(
         raise ValueError("QSA attention mask must match Q/K sequence lengths and batch/heads")
 
     # CANN uses True for masked positions, the inverse of the QSA boolean mask.
-    blocked = ~attention_mask if attention_mask.dtype == torch.bool else attention_mask != 0
-    blocked = blocked.contiguous()
+    allowed = attention_mask if attention_mask.dtype == torch.bool else attention_mask == 0
+    packed = kwargs.get("cu_seq_lens_q") is not None and kwargs.get("cu_seq_lens_k") is not None
     query, key, value = (x.contiguous() for x in (query, key, value))
     skip_recompute = module.training and getattr(module.config, "skip_flash_attn_recompute", False)
     if skip_recompute and dropout:
         raise NotImplementedError("QSA skip_flash_attn_recompute requires attention_dropout=0")
+    if packed:
+        if query.shape[2] != key.shape[2] or query.shape[2] != sq:
+            raise ValueError("Packed QSA requires query and key sequence lengths to match")
+        if b != allowed.shape[0] and allowed.shape[0] != 1:
+            raise ValueError("Packed QSA mask batch dimension does not match query")
+        if allowed.shape[0] == 1 and b > 1:
+            allowed = allowed.expand(b, -1, -1, -1)
+        # The QSA mask is batch-major BNSD while TND concatenates each batch
+        # sample along the time dimension.  Build the corresponding block
+        # diagonal mask so samples cannot attend to one another.
+        allowed_t = torch.zeros((b * sq, b * sq), dtype=torch.bool, device=allowed.device)
+        for batch_idx in range(b):
+            allowed_t[batch_idx * sq:(batch_idx + 1) * sq, batch_idx * sq:(batch_idx + 1) * sq] = allowed[
+                batch_idx, 0
+            ]
+        cu_seq_lens_q = kwargs["cu_seq_lens_q"]
+        cu_seq_lens_k = kwargs["cu_seq_lens_k"]
+        if isinstance(cu_seq_lens_q, torch.Tensor):
+            cu_seq_lens_q = cu_seq_lens_q.to(dtype=torch.int64, device="cpu").tolist()
+        if isinstance(cu_seq_lens_k, torch.Tensor):
+            cu_seq_lens_k = cu_seq_lens_k.to(dtype=torch.int64, device="cpu").tolist()
+        # Keep the leading zero used by the repository's TND Flash Attention
+        # wrapper and the GDN/causal-convolution varlen kernels.  CANN accepts
+        # the same [0, end_1, ..., end_n] cumulative-boundary contract here.
+        query_t = query.transpose(1, 2).reshape(b * sq, h, query.shape[-1])
+        key_t = key.transpose(1, 2).reshape(b * sq, key.shape[1], key.shape[-1])
+        value_t = value.transpose(1, 2).reshape(b * sq, value.shape[1], value.shape[-1])
+        op_kwargs = dict(
+            atten_mask=(~allowed_t).contiguous(),
+            actual_seq_qlen=cu_seq_lens_q,
+            actual_seq_kvlen=cu_seq_lens_k,
+            scale=scaling if scaling is not None else query.shape[-1] ** -0.5,
+            keep_prob=1.0 - dropout,
+            sparse_mode=0,
+            inner_precise=2,
+        )
+        if skip_recompute:
+            from mindspeed_mm.fsdp.ops.flash_attn.skip_recompute_flash_attn import skip_recompute_flash_attention
+            output = skip_recompute_flash_attention(query_t, key_t, value_t, h, "TND", **op_kwargs)
+        else:
+            output = torch_npu.npu_fusion_attention(query_t, key_t, value_t, h, "TND", **op_kwargs)[0]
+        return output.reshape(b, sq, h, query.shape[-1]).contiguous(), None
+
+    blocked = (~allowed).contiguous()
     # inner_precise=2 handles fully masked query rows introduced by padding.
     op_kwargs = dict(
         atten_mask=blocked, scale=scaling if scaling is not None else query.shape[-1] ** -0.5,
@@ -1244,7 +1377,7 @@ class Qwen4ExpTextAttention(nn.Module):
         self,
         hidden_states: torch.Tensor,
         position_embeddings: tuple[torch.Tensor, torch.Tensor],
-        attention_mask: torch.Tensor,
+        attention_mask: torch.Tensor | None,
         past_key_values: Cache | None = None,
         **kwargs: Unpack[TransformersKwargs],
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
@@ -1272,16 +1405,33 @@ class Qwen4ExpTextAttention(nn.Module):
             )
         else:
             full_hidden_states = hidden_states
+        packed_rows = None
+        packed_cu = None
+        if kwargs.get("cu_seqlens") is not None:
+            packed_rows, packed_cu, _ = _normalize_packed_cu_seqlens(
+                kwargs["cu_seqlens"],
+                batch_size=full_hidden_states.shape[0],
+                seq_len=total_seq_len,
+                device=hidden_states.device,
+            )
+            if attention_mask is None and (
+                not use_generic_sparse or self.indexer.qsa_indexer_implementation == IMPL_EAGER
+            ):
+                attention_mask = _build_packed_qsa_mask(
+                    None if use_generic_sparse else kwargs.get("seq_mask"), packed_rows, total_seq_len
+                )
         if use_generic_sparse:
             if past_key_values is not None:
                 raise NotImplementedError("AscendC QSA currently supports prefill without KV cache only")
             from mindspeed_mm.fsdp.ops.qsa.ascendc.generic_sparse_attention import generic_sparse_attention
             selected_blocks = self.indexer(
-                full_hidden_states, position_embeddings, attention_mask, past_key_values, return_block_ids=True
+                full_hidden_states, position_embeddings, attention_mask, past_key_values,
+                packed_rows=packed_rows, return_block_ids=True,
             )
         else:
             selected_token_mask = self.indexer(
-                full_hidden_states, position_embeddings, attention_mask, past_key_values
+                full_hidden_states, position_embeddings, attention_mask, past_key_values,
+                packed_rows=packed_rows,
             )
         # Combine the causal/padding mask with the indexer's selected tokens.
         if not use_generic_sparse and attention_mask.is_floating_point():
@@ -1368,7 +1518,10 @@ class Qwen4ExpTextAttention(nn.Module):
                 query_states, key_states, value_states, selected_blocks,
                 block_size=self.indexer.compress_ratio, scale=self.scaling,
                 dropout=self.attention_dropout if self.training else 0.0,
+                cu_seqlens=packed_cu,
             )
+            if packed_cu is not None and kwargs.get("seq_mask") is not None:
+                attn_output = attn_output.masked_fill(~kwargs["seq_mask"].bool().unsqueeze(-1), 0)
             # AscendC returns [B, S_group, Hq_local * D]. Keep the full
             # sequence until the common gate and reverse Ulysses exchange.
             attn_weights = None
@@ -1803,7 +1956,9 @@ class Qwen4ExpTextNGramEmbedding(nn.Module):
         padded_vocab_size = math.ceil(self.total_vocab_size / ngram_vocab_divisor) * ngram_vocab_divisor
         self.ngram_embedding = nn.Embedding(padded_vocab_size, head_dim_per_ngram)
 
-    def _shift_right_ignore_eos(self, token_ids: torch.Tensor, shift: int) -> torch.Tensor:
+    def _shift_right_ignore_eos(
+        self, token_ids: torch.Tensor, shift: int, document_starts: torch.Tensor | None = None
+    ) -> torch.Tensor:
         if shift == 0:
             return token_ids
         batch_size, seq_len = token_ids.shape
@@ -1812,6 +1967,8 @@ class Qwen4ExpTextNGramEmbedding(nn.Module):
         previous_eos_inclusive = torch.cummax(eos_positions, dim=1).values
         previous_eos = torch.cat([eos_positions.new_full((batch_size, 1), -1), previous_eos_inclusive[:, :-1]], dim=1)
         segment_start = previous_eos + 1
+        if document_starts is not None:
+            segment_start = torch.maximum(segment_start, document_starts)
         position_in_segment = positions.unsqueeze(0) - segment_start
         source_positions = positions - shift
         gather_positions = source_positions.clamp_min(0).unsqueeze(0).expand(batch_size, -1)
@@ -1819,7 +1976,10 @@ class Qwen4ExpTextNGramEmbedding(nn.Module):
         valid = (position_in_segment >= shift) & (source_positions.unsqueeze(0) >= 0)
         return torch.where(valid, shifted, token_ids.new_full((), self.eos_token_id))
 
-    def _compute_ngram_ids(self, input_ids: torch.Tensor, past_key_values: Cache | None) -> torch.Tensor:
+    def _compute_ngram_ids(
+        self, input_ids: torch.Tensor, past_key_values: Cache | None,
+        cu_seqlens: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         """compute ngram ids [batch, seq_len, ngram_heads] from input_ids [batch, seq_len] and past_key_values
         """
         input_ids = input_ids.long()
@@ -1847,7 +2007,15 @@ class Qwen4ExpTextNGramEmbedding(nn.Module):
 
         # Get full token history
         token_history = torch.cat([previous_context, input_ids], dim=-1)
-        shifted_tokens = [self._shift_right_ignore_eos(token_history, shift) for shift in range(self.ngram_size)]
+        document_starts = None
+        if cu_seqlens is not None:
+            starts = cu_seqlens.flatten()[:-1].to(token_history.device, torch.long) + previous_context.shape[1]
+            positions = torch.arange(token_history.shape[1], device=token_history.device)
+            markers = torch.zeros_like(positions).scatter_(0, starts, starts)
+            document_starts = markers.cummax(dim=0).values
+        shifted_tokens = [
+            self._shift_right_ignore_eos(token_history, shift, document_starts) for shift in range(self.ngram_size)
+        ]
 
         blocks = []
         for ngram in range(2, self.ngram_size + 1):
@@ -1875,8 +2043,11 @@ class Qwen4ExpTextNGramEmbedding(nn.Module):
             ngram_ids = _ulysses_local_slice(ngram_ids, ps, input_ids.shape[1], dim=1)
         return ngram_ids
 
-    def forward(self, input_ids: torch.Tensor, past_key_values: Cache | None) -> torch.Tensor:
-        ngram_ids = self._compute_ngram_ids(input_ids, past_key_values)
+    def forward(
+        self, input_ids: torch.Tensor, past_key_values: Cache | None,
+        *, cu_seqlens: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        ngram_ids = self._compute_ngram_ids(input_ids, past_key_values, cu_seqlens)
         # We need explicit device placement here, as the embedding may be skipped from device_map completely (we just need to be
         # careful in the case of offloading to disk)
         execution_device = (
@@ -1917,7 +2088,12 @@ class Qwen4ExpTextPLELayer(nn.Module):
             bias=False,
         )
 
-    def _short_conv(self, hidden_states: torch.Tensor, past_key_values: Cache | None) -> torch.Tensor:
+    def _short_conv(
+        self,
+        hidden_states: torch.Tensor,
+        past_key_values: Cache | None,
+        cu_seqlens: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         ps = get_parallel_state()
         _validate_cp_topology(ps)
         if ps.is_ulysses_enable():
@@ -1929,28 +2105,42 @@ class Qwen4ExpTextPLELayer(nn.Module):
                 hidden_states, ps.get_ulysses_group(), scatter_dim=2, gather_dim=1,
                 gather_size=get_seq_len("total"),
             )
-        seq_len = hidden_states.shape[1]
-        hidden_states = hidden_states.transpose(1, 2)
+        def apply_conv(segment: torch.Tensor) -> torch.Tensor:
+            seq_len = segment.shape[1]
+            segment = segment.transpose(1, 2)
+            if past_key_values is not None:
+                segment = past_key_values.update_conv_state(
+                    segment, self.layer_idx, state_idx=1, conv_kernel_size=self.short_conv_state_len
+                )
 
-        if past_key_values is not None:
-            hidden_states = past_key_values.update_conv_state(
-                hidden_states, self.layer_idx, state_idx=1, conv_kernel_size=self.short_conv_state_len
-            )
+            # Padding is applied per document so a packed document cannot read
+            # the tail of its predecessor through the dilated convolution.
+            segment = F.pad(segment, (self.short_conv_state_len, 0))
+            segment = segment[..., -(self.short_conv_state_len + seq_len) :]
 
-        # We always pad and slice due to the dilation in the conv, to make sure we have enough states
-        hidden_states = F.pad(hidden_states, (self.short_conv_state_len, 0))
-        hidden_states = hidden_states[..., -(self.short_conv_state_len + seq_len) :]
+            # We cannot use the usual functions/kernels here as this depthwise
+            # convolution has dilation.
+            if ps.is_ulysses_enable():
+                weight = _ulysses_local_slice(self.conv1d.weight, ps, self.conv1d.out_channels, dim=0)
+                segment = F.silu(F.conv1d(
+                    segment, weight, dilation=self.conv1d.dilation, groups=weight.shape[0],
+                ))
+            else:
+                segment = F.silu(self.conv1d(segment))
+            return segment.transpose(1, 2)
 
-        # We cannot use the usual functions/kernels here for the short conv as the conv1d has dilation
-        if ps.is_ulysses_enable():
-            weight = _ulysses_local_slice(self.conv1d.weight, ps, self.conv1d.out_channels, dim=0)
-            hidden_states = F.silu(F.conv1d(
-                hidden_states, weight, dilation=self.conv1d.dilation, groups=weight.shape[0],
-            ))
+        if cu_seqlens is None:
+            hidden_states = apply_conv(hidden_states)
         else:
-            hidden_states = F.silu(self.conv1d(hidden_states))
+            boundaries = cu_seqlens.to(device=hidden_states.device, dtype=torch.long).flatten()
+            if boundaries.numel() < 2 or int(boundaries[-1]) != hidden_states.shape[1]:
+                raise ValueError("PLE packed cu_seqlens must cover the complete hidden-state sequence")
+            segments = [
+                apply_conv(hidden_states[:, int(start):int(end), :])
+                for start, end in zip(boundaries[:-1], boundaries[1:])
+            ]
+            hidden_states = torch.cat(segments, dim=1)
 
-        hidden_states = hidden_states.transpose(1, 2)
         if ps.is_ulysses_enable():
             hidden_states = all_to_all(
                 hidden_states, ps.get_ulysses_group(), scatter_dim=1, gather_dim=2,
@@ -1965,9 +2155,11 @@ class Qwen4ExpTextPLELayer(nn.Module):
         past_key_values: Cache | None,
         conv_mask: torch.Tensor | None = None,
         prefetched: torch.Tensor | None = None,
+        cu_seqlens: torch.Tensor | None = None,
     ) -> torch.Tensor:
         # The lookup (or the prefetched rows this layer already has) is bound as the embedding's forward.
-        embeddings = self.ple_embedding(input_ids, past_key_values, prefetched=prefetched)
+        lookup_kwargs = {} if prefetched is None else {"prefetched": prefetched}
+        embeddings = self.ple_embedding(input_ids, past_key_values, cu_seqlens=cu_seqlens, **lookup_kwargs)
         key_normed = self.norm_key(self.key_proj(embeddings)).unflatten(-1, (self.hc_count, self.hidden_size))
         value = self.value_proj(embeddings)
         query_normed = self.norm_query(hidden_states).unflatten(-1, (self.hc_count, self.hidden_size))
@@ -1979,7 +2171,7 @@ class Qwen4ExpTextPLELayer(nn.Module):
         if conv_mask is not None:
             gated_value = apply_mask_to_padding_states(gated_value, conv_mask)
             gated_value_normed = apply_mask_to_padding_states(gated_value_normed, conv_mask)
-        output = gated_value + self._short_conv(gated_value_normed, past_key_values)
+        output = gated_value + self._short_conv(gated_value_normed, past_key_values, cu_seqlens=cu_seqlens)
         return output
 
 
@@ -2010,10 +2202,15 @@ class Qwen4ExpTextDecoderLayer(GradientCheckpointingLayer):
         ple_prefetched: torch.Tensor | None = None,
         **kwargs: Unpack[TransformersKwargs],
     ) -> torch.FloatTensor:
+        if conv_mask is None and kwargs.get("seq_mask") is not None:
+            conv_mask = kwargs["seq_mask"]
+            if get_parallel_state().is_ulysses_enable() and conv_mask.shape[1] != hidden_states.shape[1]:
+                conv_mask = split_forward_gather_backward_with_cp(conv_mask, dim=1)
         if self.ple is not None:
             hidden_states = hidden_states + self.ple(
                 hidden_states, ple_input_ids, past_key_values, conv_mask=conv_mask,
                 prefetched=ple_prefetched,
+                cu_seqlens=kwargs.get("cu_seqlens"),
             )
 
         hidden_states, hyper_input, injection_weights = self.attn_hyper_connection(hidden_states)
@@ -2189,10 +2386,39 @@ class Qwen4ExpTextModel(Qwen4ExpPreTrainedModel):
         else:
             text_position_ids = None
 
+        use_packing = "cu_seqlens" in kwargs and kwargs["cu_seqlens"] is not None
+        packed_rows = None
+        if use_packing:
+            if inputs_embeds.shape[0] != 1:
+                raise ValueError(
+                    "Qwen4Exp packed varlen processing requires micro_batch_size=1 because "
+                    "the GDN and causal-conv varlen kernels consume a flattened batch."
+                )
+            if past_key_values is not None:
+                raise NotImplementedError(
+                    "Qwen4Exp packed varlen processing does not support a populated KV cache"
+                )
+            packed_rows, packed_global_cu, packed_max_length = _normalize_packed_cu_seqlens(
+                kwargs["cu_seqlens"],
+                batch_size=inputs_embeds.shape[0],
+                seq_len=inputs_embeds.shape[1],
+                device=inputs_embeds.device,
+            )
+            # GDN receives the device tensor, while qsa_flash_attention_forward
+            # moves these boundaries to CPU for CANN's host-side varlen API.
+            kwargs["cu_seqlens"] = packed_global_cu
+            kwargs["cu_seq_lens_q"] = packed_global_cu
+            kwargs["cu_seq_lens_k"] = packed_global_cu
+            kwargs["max_length_q"] = packed_max_length
+            kwargs["max_length_k"] = packed_max_length
+            # EP dispatchers use this mask when skip_moe_pad_tokens is enabled.
+            kwargs["seq_mask"] = attention_mask
+
         if self.config.qsa_implementation == IMPL_ASCENDC:
             from mindspeed_mm.fsdp.ops.qsa.ascendc.generic_sparse_attention import validate_prefill_mask
             validate_prefill_mask(
-                attention_mask, text_position_ids, inputs_embeds.shape[0], inputs_embeds.shape[1]
+                attention_mask, None if use_packing else text_position_ids,
+                inputs_embeds.shape[0], inputs_embeds.shape[1],
             )
 
         # We need the full position_ids in the indexer, not just the current ones, so bind them to the cache if any (as they
@@ -2220,14 +2446,21 @@ class Qwen4ExpTextModel(Qwen4ExpPreTrainedModel):
             mask_config._attn_implementation = IMPL_EAGER
             mask_kwargs["config"] = mask_config
             causal_mask_mapping = {
-                "indexed_attention": create_causal_mask(**mask_kwargs),
                 "linear_attention": create_recurrent_attention_mask(**mask_kwargs),
             }
-
-            if IS_NPU_AVAILABLE and causal_mask_mapping["indexed_attention"] is None:
-                S = inputs_embeds.shape[1]
-                mask = torch.tril(torch.ones(S, S, dtype=torch.bool, device=inputs_embeds.device))
-                causal_mask_mapping["indexed_attention"] = mask[None, None, :, :]   # -> [1, 1, S, S]
+            if use_packing:
+                causal_mask_mapping["indexed_attention"] = None
+                if self.config.qsa_implementation != IMPL_ASCENDC:
+                    causal_mask_mapping["indexed_attention"] = _build_packed_qsa_mask(
+                        attention_mask, packed_rows, inputs_embeds.shape[1]
+                    )
+            else:
+                causal_mask = create_causal_mask(**mask_kwargs)
+                if IS_NPU_AVAILABLE and causal_mask is None:
+                    sequence = inputs_embeds.shape[1]
+                    mask = torch.tril(torch.ones(sequence, sequence, dtype=torch.bool, device=inputs_embeds.device))
+                    causal_mask = mask[None, None]
+                causal_mask_mapping["indexed_attention"] = causal_mask
 
         conv_mask = causal_mask_mapping.get("linear_attention")
         # CODEPATH: @ArthurZucker fix flagging for no reason here
@@ -2260,7 +2493,9 @@ class Qwen4ExpTextModel(Qwen4ExpPreTrainedModel):
                 embedding = getattr(ple, "ple_embedding", None) if ple is not None else None
                 prefetch = getattr(embedding, "vp_prefetch", None) if embedding is not None else None
                 if prefetch is not None:
-                    ple_prefetched[layer_idx] = prefetch(ple_input_ids, past_key_values)
+                    ple_prefetched[layer_idx] = prefetch(
+                        ple_input_ids, past_key_values, cu_seqlens=kwargs.get("cu_seqlens")
+                    )
 
         for layer_idx, decoder_layer in enumerate(self.layers[: self.config.num_hidden_layers]):
             hidden_states = decoder_layer(
@@ -3245,14 +3480,28 @@ class Qwen4ExpModel(Qwen4ExpPreTrainedModel):
             )
 
         mm_encoder_outputs = mm_encoder_outputs if mm_encoder_outputs is not None else {}
+        # ``cu_seqlens`` in a packed training batch belongs to the text stream.
+        # Do not let it override the vision encoder's own boundaries derived
+        # from ``image_grid_thw``.  The two streams have different token
+        # spaces and may have different numbers of segments.
+        vision_kwargs = dict(kwargs)
+        for key in (
+            "cu_seqlens",
+            "cu_seq_lens_q",
+            "cu_seq_lens_k",
+            "max_length_q",
+            "max_length_k",
+            "seq_mask",
+        ):
+            vision_kwargs.pop(key, None)
         if mm_encoder_outputs.get("image") is None and pixel_values is not None:
             mm_encoder_outputs["image"] = self.get_image_features(
-                pixel_values, image_grid_thw, return_dict=True, **kwargs
+                pixel_values, image_grid_thw, return_dict=True, **vision_kwargs
             )
 
         if mm_encoder_outputs.get("video") is None and pixel_values_videos is not None:
             mm_encoder_outputs["video"] = self.get_video_features(
-                pixel_values_videos, video_grid_thw, return_dict=True, **kwargs
+                pixel_values_videos, video_grid_thw, return_dict=True, **vision_kwargs
             )
 
         if mm_encoder_outputs.get("image") is not None:
@@ -3385,6 +3634,7 @@ class Qwen4ExpForConditionalGeneration(Qwen4ExpPreTrainedModel, GenerationMixin)
         qsa_indexer_implementation = getattr(model_args, "qsa_indexer_implementation", IMPL_EAGER).lower().strip()
         if qsa_indexer_implementation not in IMPL_FOR_QSA_INDEXER:
             raise ValueError(f"Invalid qsa_indexer_implementation='{qsa_indexer_implementation}'; expected {IMPL_FOR_QSA_INDEXER}")
+        transformer_config.text_config.qsa_indexer_implementation = qsa_indexer_implementation
 
         # QSA implementation
         qsa_implementation = getattr(model_args, "qsa_implementation", IMPL_EAGER).lower().strip()
@@ -3393,16 +3643,11 @@ class Qwen4ExpForConditionalGeneration(Qwen4ExpPreTrainedModel, GenerationMixin)
                 f"Invalid qsa_implementation='{qsa_implementation}'; expected {IMPL_FOR_QSA}; "
                 "select the indexer with qsa_indexer_implementation"
             )
-        if qsa_implementation == IMPL_ASCENDC and qsa_indexer_implementation == IMPL_TRITON:
-            raise NotImplementedError("Triton indexer does not expose block IDs; use ascendc or eager for AscendC QSA")
-        transformer_config.text_config.qsa_indexer_implementation = qsa_indexer_implementation
 
         # QSA ID2Mask implementation
         qsa_id2mask_implementation = getattr(model_args, "qsa_id2mask_implementation", IMPL_EAGER).lower().strip()
         if qsa_id2mask_implementation not in (IMPL_EAGER, IMPL_TRITON):
             raise ValueError("qsa_id2mask_implementation must be eager or triton")
-        if qsa_id2mask_implementation == IMPL_TRITON and qsa_indexer_implementation != IMPL_ASCENDC:
-            raise ValueError("Triton id2mask requires qsa_indexer_implementation=ascendc")
         transformer_config.text_config.qsa_id2mask_implementation = qsa_id2mask_implementation
         transformer_config.text_config.qsa_implementation = qsa_implementation
 
@@ -3447,6 +3692,7 @@ class Qwen4ExpForConditionalGeneration(Qwen4ExpPreTrainedModel, GenerationMixin)
         if mtp_num_layers < 0:
             raise ValueError(f"Invalid mtp_num_layers='{mtp_num_layers}'. Must be a non-negative integer.")
         transformer_config.text_config.mtp_num_layers = mtp_num_layers
+        transformer_config.text_config.mtp_uses_full_sequence_rope = True
 
         # chunkloss
         transformer_config.text_config.enable_chunk_loss = getattr(feature_args, "enable_chunk_loss", False)

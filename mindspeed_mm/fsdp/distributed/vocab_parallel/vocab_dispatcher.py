@@ -190,14 +190,15 @@ VOCAB_SPLIT_DISPATCHERS: Dict[str, Tuple[Callable, Callable]] = {
 
 
 
-def vp_lookup(module, input_ids, past_key_values, vp_group, vp_plan) -> torch.Tensor:
+def vp_lookup(module, input_ids, past_key_values, vp_group, vp_plan, *, cu_seqlens=None) -> torch.Tensor:
     """Look this layer's rows up now.
 
     The model normally prefetches ahead and hands the rows in as an input (see
     ``vocab_parallel.vp_prefetch``); this is the path used when it does not, e.g. for a layer outside
     the prefetch scope or with prefetching disabled.
     """
-    ngram_ids = module._compute_ngram_ids(input_ids, past_key_values)
+    hash_kwargs = {} if cu_seqlens is None else {"cu_seqlens": cu_seqlens}
+    ngram_ids = module._compute_ngram_ids(input_ids, past_key_values, **hash_kwargs)
     prepare, finish = get_vocab_split_dispatcher(vp_plan.dispatcher)
     pending = prepare(module.ngram_embedding, ngram_ids, vp_group, vp_plan)
     return finish(module.ngram_embedding, pending).flatten(-2)

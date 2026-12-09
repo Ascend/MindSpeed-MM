@@ -115,16 +115,16 @@ def get_vp_forward_fn(vp_group, vp_plan):
     ``vp_forward`` gets the same recomputation-saving path.
     """
 
-    def vp_forward(self, input_ids, past_key_values=None, prefetched=None, **kwargs):
+    def vp_forward(self, input_ids, past_key_values=None, prefetched=None, cu_seqlens=None, **kwargs):
         rows = prefetched_rows(self, prefetched, input_ids)
         if rows is not None:
             return rows
-        return vp_lookup(self, input_ids, past_key_values, vp_group, vp_plan)
+        return vp_lookup(self, input_ids, past_key_values, vp_group, vp_plan, cu_seqlens=cu_seqlens)
 
     return vp_forward
 
 
-def vp_prefetch(module, input_ids, past_key_values, vp_group, vp_plan):
+def vp_prefetch(module, input_ids, past_key_values, vp_group, vp_plan, *, cu_seqlens=None):
     """Look this layer's rows up ahead of the layer and hand them back as a value.
 
     The model passes the result into the decoder layer, so it becomes one of the checkpointed
@@ -136,7 +136,8 @@ def vp_prefetch(module, input_ids, past_key_values, vp_group, vp_plan):
     """
     if not vp_plan.prefetch:
         return None
-    ngram_ids = module._compute_ngram_ids(input_ids, past_key_values)
+    hash_kwargs = {} if cu_seqlens is None else {"cu_seqlens": cu_seqlens}
+    ngram_ids = module._compute_ngram_ids(input_ids, past_key_values, **hash_kwargs)
     prepare, finish = get_vocab_split_dispatcher(vp_plan.dispatcher)
     pending = prepare(module.ngram_embedding, ngram_ids, vp_group, vp_plan)
     if vp_plan.prefetch_split:

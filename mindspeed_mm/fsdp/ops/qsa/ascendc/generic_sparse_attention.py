@@ -14,7 +14,7 @@
 
 """Qwen QSA AscendC backend: CANN TND forward and native QSAG backward.
 
-The adapter supports causal prefill with equal physical sequence lengths.
+The adapter supports causal prefill with fixed or packed sequence lengths.
 Right padding is allowed when padded query outputs do not contribute to loss.
 Forward indices include the incomplete tail; QSAG adds that tail implicitly.
 """
@@ -26,6 +26,7 @@ from functools import lru_cache
 
 import torch
 from torch.autograd.function import once_differentiable
+from torch.nn.utils.rnn import pad_sequence
 
 
 logger = logging.getLogger(__name__)
@@ -52,17 +53,21 @@ def validate_prefill_mask(attention_mask, position_ids, batch, sequence):
             raise NotImplementedError("AscendC QSA does not support packed sequences with reset text positions")
 
 
-def _qsag_pattern(ids, counts, batch, sequence, block_size):
-    """Convert forward [Hkv,B*S,K] to complete-block-only [B,Hkv,S,K]."""
+def _qsag_pattern(ids, counts, lengths, block_size):
+    """Pad per-document rows for QSAG, which adds the causal tail implicitly."""
     heads, _, width = ids.shape
-    ids = ids.reshape(heads, batch, sequence, width).permute(1, 0, 2, 3)
-    counts = counts.reshape(heads, batch, sequence).permute(1, 0, 2)
+    batch, sequence = len(lengths), max(lengths)
+    if batch * sequence == ids.shape[1]:
+        ids = ids.reshape(heads, batch, sequence, width).permute(1, 0, 2, 3)
+        counts = counts.reshape(heads, batch, sequence).permute(1, 0, 2)
+    else:
+        ids = pad_sequence(ids.transpose(0, 1).split(lengths), batch_first=True).transpose(1, 2)
+        counts = pad_sequence(counts.transpose(0, 1).split(lengths), batch_first=True).transpose(1, 2)
     slots = torch.arange(width, device=ids.device)
     complete = (torch.arange(sequence, device=ids.device) + 1) // block_size
     valid = (slots < counts[..., None]) & (ids >= 0) & (ids < complete[None, None, :, None])
-    sentinel = (sequence + block_size - 1) // block_size
-    indices = torch.where(valid, ids, sentinel).float().sort(dim=-1).values.to(torch.int32)
-    indices = torch.where(indices < sentinel, indices, 0).to(torch.int32).contiguous()
+    # Forward IDs are sorted. Complete blocks are a prefix of each row.
+    indices = torch.where(valid, ids, 0).contiguous()
     return indices, valid.sum(-1).to(torch.int32).contiguous()
 
 
@@ -120,7 +125,7 @@ def _qsag_backward(q, k, v, dout, out, lse, ids, counts, cu, block_size, scale):
 
 class _GenericSparseAttention(torch.autograd.Function):
     @staticmethod
-    def forward(ctx, q, k, v, ids, counts, cu, metadata, block_size, scale, needs_backward):
+    def forward(ctx, q, k, v, ids, counts, cu, metadata, lengths, block_size, scale, needs_backward):
         from cann_ops_transformer.ops import generic_block_sparse_attention
 
         out, lse = generic_block_sparse_attention(
@@ -133,6 +138,7 @@ class _GenericSparseAttention(torch.autograd.Function):
         )
         if needs_backward:
             ctx.save_for_backward(q, k, v, out, lse, ids, counts, cu)
+            ctx.lengths = lengths
             ctx.block_size = block_size
             ctx.scale = scale
         return out
@@ -141,14 +147,12 @@ class _GenericSparseAttention(torch.autograd.Function):
     @once_differentiable
     def backward(ctx, dout):
         q, k, v, out, lse, ids, counts, cu = ctx.saved_tensors
-        batch = cu.numel() - 1
-        sequence = q.shape[0] // batch
-        grad_ids, grad_counts = _qsag_pattern(ids, counts, batch, sequence, ctx.block_size)
+        grad_ids, grad_counts = _qsag_pattern(ids, counts, ctx.lengths, ctx.block_size)
         dq, dk, dv = _qsag_backward(
             q, k, v, dout.contiguous(), out, lse,
             grad_ids, grad_counts, cu, ctx.block_size, ctx.scale,
         )
-        return dq, dk, dv, None, None, None, None, None, None, None
+        return dq, dk, dv, None, None, None, None, None, None, None, None
 
 
 def complete_block_ids(compact, sequence, token_budget, compress_ratio):
@@ -165,7 +169,7 @@ def complete_block_ids(compact, sequence, token_budget, compress_ratio):
     return torch.cat((dense[None].expand(batch, -1, -1), compact), dim=1)
 
 
-def generic_sparse_attention(query, key, value, block_ids, *, block_size, scale, dropout=0.0):
+def generic_sparse_attention(query, key, value, block_ids, *, block_size, scale, dropout=0.0, cu_seqlens=None):
     """BNSD -> contiguous TND -> BSH; single-backward causal prefill only."""
     if dropout != 0.0:
         raise NotImplementedError("CANN QSA does not support attention dropout")
@@ -190,18 +194,28 @@ def generic_sparse_attention(query, key, value, block_ids, *, block_size, scale,
 
     from cann_ops_transformer.ops import generic_block_sparse_attention_metadata
 
+    if cu_seqlens is None:
+        lengths = (s,) * b
+        cu = torch.arange(b + 1, dtype=torch.int64, device=query.device) * s
+    else:
+        boundaries = cu_seqlens.tolist()
+        lengths = tuple(end - start for start, end in zip(boundaries[:-1], boundaries[1:]))
+        if not lengths or boundaries[0] != 0 or boundaries[-1] != b * s or min(lengths) <= 0:
+            raise ValueError("QSA cu_seqlens must describe all flattened query and key tokens")
+        cu = cu_seqlens.to(device=query.device, dtype=torch.int64).contiguous()
+    max_length = max(lengths)
+
     needs_backward = torch.is_grad_enabled() and any(x.requires_grad for x in (query, key, value))
-    limit = (s + block_size - 1) // block_size
+    limit = (max_length + block_size - 1) // block_size
     valid = (block_ids >= 0) & (block_ids < limit)
     ids = torch.where(valid, block_ids, limit).float().sort(dim=-1).values.to(torch.int32)
     count = valid.sum(-1).to(torch.int32)
     ids = torch.where(ids < limit, ids, 0).to(torch.int32)
     ids = ids.reshape(1, b * s, -1).expand(hkv, -1, -1).contiguous()
     count = count.reshape(1, b * s).expand(hkv, -1).contiguous()
-    cu = torch.arange(b + 1, dtype=torch.int64, device=query.device) * s
     metadata = generic_block_sparse_attention_metadata(
         ids, count, hq, hkv, d, [1, block_size],
-        cu_seqlens_q=cu, cu_seqlens_kv=cu, max_seqlen_q=s, max_seqlen_kv=s,
+        cu_seqlens_q=cu, cu_seqlens_kv=cu, max_seqlen_q=max_length, max_seqlen_kv=max_length,
         layout_q="TND", layout_kv="TND", layout_sparse_pattern=4,
         residual_block_mode=0, is_consistent_topk=False,
         mask_mode=1, quant_mode=0, softmax_precision=1,
@@ -209,6 +223,6 @@ def generic_sparse_attention(query, key, value, block_ids, *, block_size, scale,
     q, k, v = [x.transpose(1, 2).reshape(b * s, x.shape[1], d).contiguous()
                for x in (query, key, value)]
     out = _GenericSparseAttention.apply(
-        q, k, v, ids, count, cu, metadata, block_size, scale, needs_backward,
+        q, k, v, ids, count, cu, metadata, lengths, block_size, scale, needs_backward,
     )
     return out.reshape(b, s, hq * d)

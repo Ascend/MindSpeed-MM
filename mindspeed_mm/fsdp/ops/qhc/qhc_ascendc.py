@@ -26,7 +26,11 @@ try:
 except ModuleNotFoundError as exc:
     if exc.name not in ("cann_ops_transformer", "cann_ops_transformer.op_builder",
                         "cann_ops_transformer.op_builder.builder"):
-        raise
+        raise ModuleNotFoundError(
+            "Failed to import cann_ops_transformer.op_builder.builder while "
+            f"initializing the QHC AscendC namespace because dependency "
+            f"{exc.name!r} is missing."
+        ) from exc
 
 
 def qhc_ascendc(

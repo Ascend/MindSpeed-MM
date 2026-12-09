@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 
 import torch
 
@@ -205,7 +206,7 @@ def qsa_lightning_selected_token_mask(
     raw_keys: torch.Tensor,
     full_cos: torch.Tensor,
     full_sin: torch.Tensor,
-    attention_mask: torch.Tensor,
+    attention_mask: torch.Tensor | None,
     k_norm: Callable[[torch.Tensor], torch.Tensor],
     *,
     rms_norm_eps: float,
@@ -409,12 +410,22 @@ def qwen4_exp_qsa_indexer_forward_lightning(
     self,
     hidden_states: torch.Tensor,
     position_embeddings: tuple[torch.Tensor, torch.Tensor],
-    attention_mask: torch.Tensor,
+    attention_mask: torch.Tensor | None,
     past_key_values=None,
     return_block_ids: bool = False,
+    *,
+    packed_rows: torch.Tensor | None = None,
 ) -> torch.Tensor:
-    """Drop-in frozen Qwen4ExpTextQSAIndexer forward using CANN V2."""
+    """Run the frozen QSA indexer, selecting blocks per document for packed inputs."""
     batch, sequence, _ = hidden_states.shape
+    if packed_rows is not None:
+        if past_key_values is not None:
+            raise NotImplementedError("Packed LightningIndexer does not support a populated KV cache")
+        if batch != 1:
+            raise ValueError("Packed LightningIndexer requires batch size 1")
+        if packed_rows.shape[0] != batch or packed_rows.shape[1] < 2:
+            raise ValueError("packed_rows must contain at least one sequence boundary")
+
     full_cos, full_sin = position_embeddings
     current_cos = full_cos[:, -sequence:]
     current_sin = full_sin[:, -sequence:]
@@ -430,13 +441,10 @@ def qwen4_exp_qsa_indexer_forward_lightning(
     query = apply_rotary_pos_emb(self.q_layernorm(query), cos=current_cos, sin=current_sin)
     if past_key_values is not None:
         raw_keys = past_key_values.update_indexer(raw_keys, self.layer_idx)
-    result = qsa_lightning_selected_token_mask(
-        query,
-        raw_keys,
-        full_cos,
-        full_sin,
-        attention_mask,
-        self.k_layernorm,
+
+    select_tokens = partial(
+        qsa_lightning_selected_token_mask,
+        k_norm=self.k_layernorm,
         rms_norm_eps=self.k_layernorm.eps,
         token_budget=self.token_budget,
         compress_ratio=self.compress_ratio,
@@ -445,5 +453,36 @@ def qwen4_exp_qsa_indexer_forward_lightning(
     )
     if return_block_ids:
         from mindspeed_mm.fsdp.ops.qsa.ascendc.generic_sparse_attention import complete_block_ids
+    if packed_rows is not None:
+        if return_block_ids:
+            result = torch.empty(
+                (batch, sequence, self.token_budget // self.compress_ratio + 1),
+                dtype=torch.int32,
+                device=query.device,
+            )
+        else:
+            result = torch.zeros_like(attention_mask)
+        boundaries = packed_rows[0].tolist()
+        for start, end in zip(boundaries[:-1], boundaries[1:]):
+            if end <= start:
+                continue
+            segment = slice(start, end)
+            selected = select_tokens(
+                query[:, segment],
+                raw_keys[:, segment],
+                full_cos[:, segment],
+                full_sin[:, segment],
+                None if return_block_ids else attention_mask[..., segment, segment],
+            )
+            if return_block_ids:
+                result[:, segment] = complete_block_ids(
+                    selected, end - start, self.token_budget, self.compress_ratio
+                )
+            else:
+                result[..., segment, segment] = selected
+        return result
+
+    result = select_tokens(query, raw_keys, full_cos, full_sin, attention_mask)
+    if return_block_ids:
         return complete_block_ids(result, sequence, self.token_budget, self.compress_ratio)
     return result
