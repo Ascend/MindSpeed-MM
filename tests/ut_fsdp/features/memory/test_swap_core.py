@@ -13,10 +13,14 @@ device.
 """
 import contextlib
 
+import pytest
 import torch
 
 from mindspeed_mm.fsdp.features.memory import swap_core as swap_core_mod
-from mindspeed_mm.fsdp.features.memory.swap_core import SwapHandle, SwapState
+from mindspeed_mm.fsdp.features.memory import swap_manager as swap_manager_mod
+from mindspeed_mm.fsdp.features.memory.swap_core import SwapCache, SwapHandle, SwapState
+from mindspeed_mm.fsdp.features.memory.swap_manager import SwapManager
+from mindspeed_mm.fsdp.params.feature_args import SwapPlanConfig
 
 
 class _SpyEvent:
@@ -223,3 +227,170 @@ def test_consume_d2h_in_progress_settles_both_and_accounts(monkeypatch):
     assert handle._d2h_event.wait_calls == [consume, put_stream]
     assert handle.state() is SwapState.EMPTY
     assert (delta.hbm, delta.ddr) == (-64, -64)  # float32 zeros(16) = 64 B
+
+
+def _cache_with_resident_and_offloaded_handles(monkeypatch, prefetch_capacity_bytes):
+    state = _patch_stream_layer(monkeypatch)
+    monkeypatch.setattr(swap_core_mod, 'IS_DEVICE_AVAILABLE', True)
+    swap = _SpyStream('swap')
+    cache = SwapCache(
+        capacity_bytes=128,
+        soft_limit_bytes=128,
+        h2d_stream=swap,
+        d2h_stream=swap,
+        cpu_arena=_FakeArena(state),
+        prefetch_capacity_bytes=prefetch_capacity_bytes,
+    )
+    resident = cache.put(torch.zeros(16))
+    offloaded = cache.put(torch.zeros(16))
+    cache._evict(offloaded)
+    cache._wait_oldest_d2h()
+
+    assert resident.state() is SwapState.HBM_ONLY
+    assert offloaded.state() is SwapState.DDR_ONLY
+    assert (cache.hbm_bytes, cache.ddr_bytes) == (64, 64)
+    cache._transitions = [0, 1]
+    cache._is_first_iter = False
+    return cache, resident, offloaded
+
+
+def test_default_prefetch_budget_uses_capacity(monkeypatch):
+    cache, _, offloaded = _cache_with_resident_and_offloaded_handles(monkeypatch, None)
+
+    cache._prefetch_chain()
+
+    assert cache.prefetch_capacity_bytes == cache.capacity_bytes == 128
+    assert offloaded.state() is SwapState.H2D_IN_PROGRESS
+    assert cache.hbm_bytes == 128
+    assert cache.hbm_bytes <= cache.capacity_bytes
+    assert cache._iter_stats['prefetch_issued'] == 1
+
+
+def test_prefetch_budget_can_be_tighter_than_cache_capacity(monkeypatch):
+    cache, _, offloaded = _cache_with_resident_and_offloaded_handles(monkeypatch, 64)
+
+    cache._prefetch_chain()
+
+    assert cache.prefetch_capacity_bytes < cache.capacity_bytes
+    assert offloaded.state() is SwapState.DDR_ONLY
+    assert cache.hbm_bytes == 64
+    assert cache._iter_stats['prefetch_issued'] == 0
+    assert cache._iter_stats['prefetch_skip_capacity'] == 1
+
+
+def test_zero_prefetch_budget_rejects_only_prefetch(monkeypatch):
+    cache, resident, offloaded = _cache_with_resident_and_offloaded_handles(monkeypatch, 0)
+
+    cache._prefetch_chain()
+
+    assert offloaded.state() is SwapState.DDR_ONLY
+    assert cache._iter_stats['prefetch_skip_capacity'] == 0
+
+    cache.enable_prefetch = False
+    tensor = cache.pop(offloaded)
+    assert tensor is not None
+    assert resident.state() is SwapState.HBM_ONLY
+    assert cache.hbm_bytes == 64
+    assert cache.ddr_bytes == 0
+
+
+def test_zero_prefetch_budget_does_not_scan_resident_chain(monkeypatch):
+    state = _patch_stream_layer(monkeypatch)
+    monkeypatch.setattr(swap_core_mod, 'IS_DEVICE_AVAILABLE', True)
+    swap = _SpyStream('swap')
+    handle_count = 64
+    cache = SwapCache(
+        capacity_bytes=handle_count * 64,
+        soft_limit_bytes=handle_count * 64,
+        h2d_stream=swap,
+        d2h_stream=swap,
+        cpu_arena=_FakeArena(state),
+        prefetch_capacity_bytes=0,
+    )
+    handles = [cache.put(torch.zeros(16)) for _ in range(handle_count)]
+    assert all(handle.state() is SwapState.HBM_ONLY for handle in handles)
+    cache._transitions = list(range(handle_count))
+    cache._is_first_iter = False
+
+    checked_handles = []
+    is_available_in_hbm = SwapHandle.is_available_in_hbm
+
+    def checked_is_available_in_hbm(handle):
+        checked_handles.append(handle)
+        return is_available_in_hbm(handle)
+
+    monkeypatch.setattr(SwapHandle, 'is_available_in_hbm', checked_is_available_in_hbm)
+
+    for handle in handles:
+        assert cache.pop(handle) is not None
+
+    assert checked_handles == handles
+    assert cache._iter_stats['prefetch_issued'] == 0
+    assert cache._iter_stats['prefetch_skip_capacity'] == 0
+    assert cache._iter_stats['ddr_load'] == 0
+    assert cache._iter_stats['hbm_hit'] == handle_count
+
+
+def test_prefetch_budget_over_capacity_is_accepted(monkeypatch):
+    monkeypatch.setattr(swap_core_mod, 'IS_DEVICE_AVAILABLE', True)
+    swap = _SpyStream('swap')
+
+    cache = SwapCache(
+        capacity_bytes=64,
+        h2d_stream=swap,
+        d2h_stream=swap,
+        cpu_arena=_FakeArena(),
+        prefetch_capacity_bytes=128,
+    )
+    assert cache.capacity_bytes == 64
+    assert cache.prefetch_capacity_bytes == 128
+
+
+def test_zero_byte_payload_prefetch_preserves_byte_accounting(monkeypatch):
+    state = _patch_stream_layer(monkeypatch)
+    monkeypatch.setattr(swap_core_mod, 'IS_DEVICE_AVAILABLE', True)
+    swap = _SpyStream('swap')
+    cache = SwapCache(
+        capacity_bytes=64,
+        h2d_stream=swap,
+        d2h_stream=swap,
+        cpu_arena=_FakeArena(state),
+        prefetch_capacity_bytes=64,
+    )
+    handle = cache.put(torch.zeros(0))
+    cache._evict(handle)
+    cache._wait_oldest_d2h()
+    cache._transitions = [0, 0]
+
+    cache._prefetch_chain()
+
+    assert handle.state() is SwapState.H2D_IN_PROGRESS
+    assert cache._iter_stats['prefetch_issued'] == 1
+    assert cache._iter_stats['prefetch_skip_capacity'] == 0
+    assert (cache.hbm_bytes, cache.ddr_bytes) == (0, 0)
+
+
+def test_swap_manager_converts_prefetch_rate_to_bytes(monkeypatch):
+    class _FakeCache:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    monkeypatch.setattr(swap_manager_mod, 'SwapCache', _FakeCache)
+    plan = SwapPlanConfig(capacity_mb=14000, keep_rate=0.25, prefetch_rate=0.5)
+
+    cache = SwapManager(plan).get_cache()
+
+    assert cache.kwargs['capacity_bytes'] == 14000 * 1024 * 1024
+    assert cache.kwargs['soft_limit_bytes'] == 3500 * 1024 * 1024
+    assert cache.kwargs['prefetch_capacity_bytes'] == 7000 * 1024 * 1024
+
+
+@pytest.mark.parametrize('rate', [-0.1, 1.1, float('nan'), float('inf'), float('-inf')])
+def test_prefetch_rate_rejects_invalid_values(rate):
+    with pytest.raises(ValueError, match='prefetch_rate'):
+        SwapPlanConfig(prefetch_rate=rate)
+
+
+@pytest.mark.parametrize('rate', [0.0, 1.0])
+def test_prefetch_rate_accepts_boundaries(rate):
+    assert SwapPlanConfig(prefetch_rate=rate).prefetch_rate == rate

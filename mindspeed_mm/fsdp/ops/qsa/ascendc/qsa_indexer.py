@@ -141,20 +141,39 @@ def _lightning_metadata(
     residual = torch.full(
         (batch,), key_residual, dtype=torch.int32, device=device
     )
-    metadata = lightning_indexer_metadata(
-        num_heads_q=query_heads,
-        num_heads_k=1,
-        head_dim=head_dim,
-        topk=block_topk,
-        cmp_residual_k=residual,
-        batch_size=batch,
-        max_seqlen_q=query_rows,
-        max_seqlen_k=key_blocks,
-        layout_q="BSND",
-        layout_k="BSND",
-        mask_mode=3,
-        cmp_ratio=compress_ratio,
+    metadata_args = (
+        query_heads,
+        1,
+        head_dim,
+        block_topk,
+        None,
+        None,
+        None,
+        None,
+        residual,
+        batch,
+        query_rows,
+        key_blocks,
+        "BSND",
+        "BSND",
+        3,
+        compress_ratio,
     )
+    try:
+        metadata = lightning_indexer_metadata(*metadata_args)
+    except TypeError as error:
+        if "incompatible function arguments" not in str(error):
+            raise TypeError(f"LightningIndexerV2 metadata generation failed: {error}") from error
+
+        # Call the older 16-argument binding directly when the wrapper appends metadata_size.
+        global _LIGHTNING_OPS
+        if _LIGHTNING_OPS is None:
+            from cann_ops_transformer.ops.attention.lightning_indexer_v2.lightning_indexer import (
+                lightning_indexer_op_builder,
+            )
+
+            _LIGHTNING_OPS = lightning_indexer_op_builder.load()
+        metadata = _LIGHTNING_OPS.lightning_indexer_metadata(*metadata_args)
     cached = (metadata, residual)
     _METADATA_CACHE[cache_key] = cached
     return cached

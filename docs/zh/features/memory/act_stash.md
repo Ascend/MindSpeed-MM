@@ -72,5 +72,5 @@ features:
 
 - **与skip重计算算子的交互**：模型级开关 `skip_flash_attn_recompute` / `skip_gdn_recompute`（qwen3_5等模型）的输出仍由legacy卸载协议释放（不经Swap Core），Act Stash不覆盖这组算子。推荐配对：`skip_*_recompute: false`，由Op Replay通过Swap Core覆盖同一组算子。
 - **与重计算组合要求 `use_reentrant: false`**：覆盖语义按non-reentrant checkpoint定义，reentrant组合不在已验证范围。
-- **显存收益取决于硬上限**：要省显存需 `capacity_mb` 小于换出总量（缓存池物理峰值与释放时机的机制见 [Swap Core](swap_core.md) 配置机制图解）；`keep_rate` 只调节拷贝时机与取回命中率，与显存收益无关。
+- **显存收益取决于硬上限**：要省显存需 `capacity_mb` 小于换出总量（Cache HBM持有量峰值与释放时机的机制见 [Swap Core](swap_core.md) 配置机制图解）；`keep_rate` 只调节拷贝时机与取回命中率，与显存收益无关。
 - **禁止原地改写**：经Act Stash换出的张量（含checkpoint边界输入；开启 `flatten_inputs` 后还包括摊平进来的kwargs与容器内张量）在反向取回前禁止in-place改写，违反不报错、静默产生错误梯度。契约详见 [Swap Core](swap_core.md) 使用约定；确需改写请先 `clone()`。

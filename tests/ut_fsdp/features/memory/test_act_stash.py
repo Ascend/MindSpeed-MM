@@ -293,8 +293,8 @@ class TestPrefetchArmsOnReversePops:
         device = _get_device()
         torch.manual_seed(42)
         model = TinyModel(depth=2).to(device)
-        # capacity>=0 is a hard cap: 0 is zero budget, so prefetch admission
-        # is refused for every handle; pops still swap in on demand (ddr_load)
+        # capacity>=0 is a hard cap: a zero prefetch budget returns before the
+        # chain walk; pops still swap in on demand (ddr_load)
         cache = _make_cache(capacity_bytes=0)
         cache.enable_prefetch = True
         apply_act_stash_modules(model, ["layers.{*}"], cache)
@@ -306,7 +306,7 @@ class TestPrefetchArmsOnReversePops:
 
         stats = cache._iter_stats
         assert stats['prefetch_issued'] == 0
-        assert stats['prefetch_skip_capacity'] == 1
+        assert stats['prefetch_skip_capacity'] == 0
         assert stats['ddr_load'] == 2  # both pops read back from DDR on demand
 
 

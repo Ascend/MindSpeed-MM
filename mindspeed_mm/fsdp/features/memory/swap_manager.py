@@ -59,6 +59,8 @@ class SwapManager:
             capacity_bytes = None if capacity_mb < 0 else int(capacity_mb * 1024 * 1024)
             soft_limit_bytes = (int(capacity_bytes * self._plan.keep_rate)
                                 if capacity_bytes is not None else 0)
+            prefetch_capacity_bytes = (int(capacity_bytes * self._plan.prefetch_rate)
+                                       if capacity_bytes is not None else None)
             # The arena is composed here, not inside SwapCache: pooled when a
             # slab size is configured (empty slabs kept for reuse), otherwise
             # the on-demand arena (exact per-tensor allocation).
@@ -79,6 +81,7 @@ class SwapManager:
                 cpu_arena=arena,
                 eviction_policy=self._plan.eviction_policy,
                 enable_prefetch=self._plan.enable_prefetch,
+                prefetch_capacity_bytes=prefetch_capacity_bytes,
             )
         if tenant not in self._tenants:
             self._tenants.append(tenant)

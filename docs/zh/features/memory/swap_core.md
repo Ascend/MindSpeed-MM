@@ -104,9 +104,10 @@ features:
 
 | 配置项 | 类型 | 默认值 | 含义与取值约束 |
 | --- | --- | --- | --- |
-| `swap_plan.capacity_mb` | float | 1024.0 | 全部租户共享的HBM容量预算（MB），同时是缓存池物理占用的封顶线——**显存收益由它决定：池物理峰值 ≈ min(`capacity_mb`, 换出总量)，与 `keep_rate` 无关**。取值三档：`<0` 不管理（pass-through，任何内容都不驱逐）；`=0` 确定性驱逐（每次put即驱逐，且计算（put）流等待swap流，无异步重叠）；`>0` 异步容量管理（默认模式）。机制细节见[配置机制图解](#配置机制图解)。 |
-| `swap_plan.keep_rate` | float | 0.0 | HBM驻留比例，取值 `[0,1]`。软上限 = `capacity_mb × keep_rate`（投影口径）：投影占用超过软上限即发起异步D2H。**它不改变物理峰值（由硬上限封顶），只调节拷贝时机与取回命中率**：`0` = put即发起（拷贝与计算重叠最大，但全部换出量都付拷贝开销）；`1` = 尽量驻留、仅物理占用达到硬上限时才发起（拷贝最少，驻留部分取回零拷贝）。取值越界（`<0` 或 `>1`）启动校验报错。 |
+| `swap_plan.capacity_mb` | float | 1024.0 | 全部租户共享的Cache HBM持有量上限（MB）。Cache通过handle持有载荷引用，延长对应显存块的生命周期；pop后由调用方接续管理。**Cache持有量峰值 ≈ min(`capacity_mb`, 换出总量)，与 `keep_rate` 无关**。取值三档：`<0` 不管理（pass-through，任何内容都不驱逐）；`=0` 确定性驱逐（每次put即驱逐，且计算（put）流等待swap流，无异步重叠）；`>0` 异步容量管理（默认模式）。机制细节见[配置机制图解](#配置机制图解)。 |
+| `swap_plan.keep_rate` | float | 0.0 | HBM目标驻留比例，取值 `[0,1]`。软上限 = `capacity_mb × keep_rate`（投影口径）：投影占用超过软上限即发起异步D2H。**`capacity_mb` 决定持有量上限，`keep_rate` 调节拷贝时机与取回命中率**：`0` = put即发起（拷贝与计算重叠最大，但全部换出量都付拷贝开销）；`1` = 尽量驻留、仅物理占用达到硬上限时才发起（拷贝最少，驻留部分取回零拷贝）。取值越界（`<0` 或 `>1`）启动校验报错。 |
 | `swap_plan.enable_prefetch` | bool | true | 是否启用链式预取。第一个iteration用于学习张量的pop顺序（至少2次取回才形成第一条转移边），第二个iteration起在pop后沿转移图预取后续张量。 |
+| `swap_plan.prefetch_rate` | float | 1.0 | 链式预取容量倍率，取值 `[0,1]`。预取后的Cache HBM持有量以 `capacity_mb × prefetch_rate` 为上限；`0` = 仅按需取回，`1` = 与 `capacity_mb` 使用相同上限。`capacity_mb < 0` 时该倍率随容量管理一起停用。 |
 | `swap_plan.cpu_arena_slab_size_mb` | float / null | 2048.0 | CPU slab arena的slab大小（MB）。设为 `null`（YAML写法）时使用on-demand arena：逐张量精确分配，释放后立即归还锁页内存（无池化复用）。 |
 | `swap_plan.cpu_arena_pool_policy` | str | "standard" | CPU arena池策略：`"all"` 保留所有空slab的物理内存；`"standard"` 保留标准slab、超大slab空后立即释放；`"none"` 任何slab空后立即释放。仅在配置了 `cpu_arena_slab_size_mb` 时生效。 |
 | `swap_plan.cpu_arena_preallocate_slabs` | int | 0 | 首个训练step前预分配并清零触页的标准slab数量，`0` 表示不预分配。仅在已有swap租户时执行，无租户不会创建cache或分配slab。要求使用pooled arena且池策略为 `"all"` 或 `"standard"`。 |
@@ -135,7 +136,7 @@ flowchart LR
     SOFT -->|"pop：零拷贝取回"| POP["pop 取回"]
     FLIGHT -->|"pop：在途直接返回 HBM 原件"| POP
     DDR -->|"pop：按需 H2D 回读"| POP
-    DDR -->|"链式预取 H2D（enable_prefetch）<br/>pop 触发；硬上限预算不足则跳过"| SOFT
+    DDR -->|"链式预取 H2D（enable_prefetch）<br/>pop 触发；预取后持有量超过 capacity_mb × prefetch_rate 则跳过"| SOFT
 ```
 
 读图要点：

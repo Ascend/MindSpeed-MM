@@ -395,6 +395,9 @@ class SwapCache:
     handle.id is a process-wide monotonic number, for logging/debugging only.
 
     Capacity semantics (capacity_bytes):
+    - capacity_bytes is the hard limit applied when put trims cache-held HBM
+      payload bytes. Cache handles extend device-block lifetimes until swap-out
+      completion, eviction, or pop handoff.
     - None: no capacity management (pass-through, nothing is evicted);
       soft_limit_bytes is ignored.
     - 0: every put evicts immediately and the hard limit waits in-flight D2H
@@ -402,12 +405,19 @@ class SwapCache:
       no overlap with compute.
     - >0: normal asynchronous capacity management: evict proactively once the
       projected HBM (after in-flight D2H completes) exceeds soft_limit_bytes
-      (the eviction line on the projected reading), and never let
-      the physical HBM accounting exceed capacity_bytes.
+      (the eviction line on the projected reading), then wait for completions
+      as needed to bring cache-held HBM within capacity_bytes.
     All copies run on the swap stream(s); the compute stream is ordered after
     them via events (no host block). Requires a usable device (fast fail).
 
     enable_prefetch defaults to True (callers may override).
+    prefetch_capacity_bytes defaults to the effective capacity_bytes. If both
+    are None, chain prefetch has no byte limit. A zero budget disables chain
+    prefetch, and negative budgets are clamped to zero. An explicit positive
+    budget can exceed capacity_bytes. With a positive budget, payloads
+    (including zero-byte payloads) are eligible when the resulting cache-held
+    HBM fits that budget. SwapManager derives the budget from capacity_bytes
+    and prefetch_rate in [0, 1] when capacity management is enabled.
 
     cpu_arena: required (keyword-only), composed and owned by the caller;
     SlabArena.on_demand() gives exact per-tensor
@@ -423,7 +433,8 @@ class SwapCache:
     def __init__(self, capacity_bytes=None, soft_limit_bytes=0,
                  h2d_stream=None, d2h_stream=None, *,
                  cpu_arena: SlabArena, eviction_policy="fifo",
-                 enable_prefetch: bool = True):
+                 enable_prefetch: bool = True,
+                 prefetch_capacity_bytes: Optional[int] = None):
         if not IS_DEVICE_AVAILABLE:
             raise RuntimeError(
                 "SwapCache requires a usable device (CUDA/NPU); swap is not "
@@ -433,6 +444,8 @@ class SwapCache:
         # everything, compute stream waits); >0 is the async managed mode.
         self.capacity_bytes = (None if capacity_bytes is None or capacity_bytes < 0
                                else max(0, capacity_bytes))
+        self.prefetch_capacity_bytes = (self.capacity_bytes if prefetch_capacity_bytes is None
+                                        else max(0, prefetch_capacity_bytes))
         # soft_limit_bytes: the eviction line on the projected reading (HBM
         # that will remain once in-flight D2H copies complete). 0 = evict
         # right after put, maximizing async D2H overlap.
@@ -684,6 +697,8 @@ class SwapCache:
         handles that already hold a usable HBM copy (in HBM, or D2H/H2D in
         flight) and stops only at a chain break: an unknown handle (stale
         graph) or a handle that does not fit (budget exhausted)."""
+        if self.prefetch_capacity_bytes == 0:
+            return
         step = self._pop_count
         while step + 1 < len(self._transitions):
             next_put_idx = self._transitions[step + 1]
@@ -698,11 +713,9 @@ class SwapCache:
                 # Nothing to issue for this one; keep walking.
                 step += 1
                 continue
-            # Only DDR_ONLY can reach here (every other state is usable above).
-            # capacity>=0 is a hard cap: 0 means zero budget, so every
-            # prefetch is refused (demand pop still swaps in via consume).
-            if (self.capacity_bytes is not None
-                    and handle.bytes() > self.capacity_bytes - self.hbm_bytes):
+            # Prefetch admission keeps cache-held HBM within its own budget.
+            if (self.prefetch_capacity_bytes is not None
+                    and handle.bytes() > self.prefetch_capacity_bytes - self.hbm_bytes):
                 self._iter_stats['prefetch_skip_capacity'] += 1
                 break
             self._apply(handle.swap_in())

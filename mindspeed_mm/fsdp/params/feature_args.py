@@ -13,6 +13,7 @@
 # limitations under the License.
 
 # pylint: skip-file
+import math
 from dataclasses import dataclass, field
 from typing import List, Literal, Optional
 
@@ -34,7 +35,7 @@ class SwapPlanConfig(BaseArguments):
     asynchronous capacity management (default 1024)."""
     capacity_mb: float = field(
         default=1024.0,
-        metadata={"help": "HBM capacity budget (MiB) for swapped payloads, shared by all tenants. <0: no capacity management (pass-through, nothing is evicted); =0: every put evicts and the compute stream waits the swap stream (deterministic, no overlap); >0: asynchronous capacity management. Default 1024; tune to the per-step swap volume (a stash aiming to save HBM needs capacity below its evicted volume)."},
+        metadata={"help": "Shared HBM capacity budget (MiB) for payload references held by cache handles, extending device-block lifetimes until swap-out completion, eviction, or pop handoff. <0: no capacity management (pass-through, nothing is evicted); =0: every put evicts and the compute stream waits the swap stream (deterministic, no overlap); >0: asynchronous capacity management. Default 1024; tune to the per-step swap volume (a stash aiming to save HBM needs capacity below its evicted volume)."},
     )
     keep_rate: float = field(
         default=0.0,
@@ -43,6 +44,10 @@ class SwapPlanConfig(BaseArguments):
     enable_prefetch: bool = field(
         default=True,
         metadata={"help": "Whether enable transition-graph chain prefetch for the swap cache. Turn off (with fifo eviction) for structurally variable workloads: the graph is learned once from the first iteration's pop order."},
+    )
+    prefetch_rate: float = field(
+        default=1.0,
+        metadata={"help": "Chain-prefetch HBM budget as a multiplier of capacity_mb, in [0,1]. Prefetch admission keeps cache-held HBM within capacity_mb x prefetch_rate. 0 uses on-demand retrieval; 1 shares the capacity_mb limit. Ignored when capacity_mb < 0."},
     )
     cpu_arena_slab_size_mb: Optional[float] = field(
         default=2048.0,
@@ -66,10 +71,13 @@ class SwapPlanConfig(BaseArguments):
     )
 
     @model_validator(mode='after')
-    def _check_keep_rate(self):
+    def _check_rates(self):
         if not (0.0 <= self.keep_rate <= 1.0):
             raise ValueError(
                 f"swap_plan.keep_rate must be in [0, 1], got {self.keep_rate}")
+        if not math.isfinite(self.prefetch_rate) or not (0.0 <= self.prefetch_rate <= 1.0):
+            raise ValueError(
+                f"swap_plan.prefetch_rate must be in [0, 1], got {self.prefetch_rate}")
         return self
 
     @model_validator(mode='after')
