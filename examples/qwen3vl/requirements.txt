@@ -1,1 +1,1 @@
--e git+https://github.com/huggingface/transformers.git@c0dbe09#egg=transformers
+-e git+https://github.com/huggingface/transformers.git@c0dbe095b0fdceff933dbca7978ed76716d97fb2#egg=transformers

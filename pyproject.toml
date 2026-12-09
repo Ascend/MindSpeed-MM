@@ -18,7 +18,7 @@ dependencies = [
     "torchvision",
     "torchdata",
     "diffusers>=0.38.0",
-    "transformers==4.57.0",
+    "transformers>=4.56.2,<=4.57.0",
     "accelerate",
     "datasets<=5.0.1",
     "pyarrow<=25.0.1",

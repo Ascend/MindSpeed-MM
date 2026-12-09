@@ -63,6 +63,7 @@ cp -r mindspeed ../MindSpeed-MM/
 # 安装mindspeed mm及依赖
 cd ../MindSpeed-MM
 pip install -e .
+pip install -r examples/qwen3vl/requirements.txt
 ```
 
 <a id="jump1.3"></a>
