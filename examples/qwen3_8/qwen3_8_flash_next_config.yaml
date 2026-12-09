@@ -11,6 +11,7 @@ parallel:
       - model.language_model.layers.{*}.linear_attn
       - model.language_model.layers.{*}.mlp.experts
       - lm_head
+      - mtp
     hook_modules:
       - model.language_model.layers.{*}
     param_dtype: bf16
@@ -92,6 +93,20 @@ data:
 # 模型配置
 model:
   model_id: qwen4_exp
+  mtp_num_layers: 1
+  mtp_loss_scaling_factor: 0.1
+  mtp_adapter:
+    hidden_state_module: model.language_model
+    final_norm: model.language_model.layers.0.attn_hyper_connection.hc_norm
+    position_ids_mode: mrope
+    causal_mask_builder: mindspeed_mm.fsdp.models.qwen4_exp.mtp_utils.create_qwen4_exp_mtp_causal_mask
+    decoder_class: mindspeed_mm.fsdp.models.mtp_decoders.PlainResidualDecoder
+    layer_kwargs:
+      attention_class: mindspeed_mm.fsdp.models.qwen4_exp.modeling_qwen4_exp.Qwen4ExpTextAttention
+      mlp_class: mindspeed_mm.fsdp.models.qwen4_exp.modeling_qwen4_exp.Qwen4ExpTextMLP
+      norm_class: mindspeed_mm.fsdp.models.qwen4_exp.modeling_qwen4_exp.Qwen4ExpTextRMSNorm
+      config_overrides:
+        intermediate_size: 640  # 与当前权重配置的 shared_expert_intermediate_size 一致
   model_name_or_path: *HF_MODEL_LOAD_PATH
   trust_remote_code: true
   attn_implementation: flash_attention_2
