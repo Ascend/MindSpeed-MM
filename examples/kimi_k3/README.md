@@ -18,6 +18,7 @@
     - [5. 安装ops-nn以适配AscendC版本SituGLU](#5-安装ops-nn以适配ascendc版本situglu)
     - [6. 安装ops-transformer以适配AscendC版本attn\_res](#6-安装ops-transformer以适配ascendc版本attn_res)
     - [7. 安装MindSpeed-Ops以支持Triton版本causal conv1d](#7-安装mindspeed-ops以支持triton版本causal-conv1d)
+    - [8. 实验特性：UDMA EP-MC2](#8-实验特性udma-ep-mc2)
   - [数据集准备及处理](#数据集准备及处理)
   - [训练](#训练)
     - [1. 准备工作](#1-准备工作)
@@ -222,6 +223,39 @@ Kimi-K3 的 KDA 短卷积算子在 `causal_conv1d_implementation: triton` 时使
 git clone https://gitcode.com/Ascend/MindSpeed-Ops.git && cd MindSpeed-Ops
 # 安装
 pip install -e . --no-build-isolation --no-deps
+```
+
+### 8. 实验特性：UDMA EP-MC2
+
+UDMA EP-MC2是基于AI Vector直驱URMA通信的EP计算通信融合特性，该特性目前还在实验阶段，仅支持 Ascend 950PR&950DT系列产品：
+
+首先需要下载和安装deepep库
+
+```shell
+# 拉取代码
+git clone https://github.com/lueelu/DeepEP.git && cd DeepEP
+git fetch origin pull/38/head:pr-38 && git checkout pr-38
+# 安装
+source /path/to/ascend-toolkit/set_env.sh
+export DEEPEP_NPU_ARCH=Ascend950
+python -m pip install -r requirements-build.txt -r requirements-dev.txt
+bash scripts/prepare_ep_gmm_fused_dependencies.sh
+# 编译打包
+DEEPEP_BUILD_EP_GMM_FUSED=ON python -m build --wheel --no-isolation
+# 单独安装：替换为本次生成的实际文件名
+python -m pip install --force-reinstall --no-deps dist/实际文件名.whl
+```
+
+使用udma ep-mc2时，需要修改yaml配置文件
+
+```yaml
+parallel:
+  ......
+  ep_plan:
+    apply_modules:
+      - language_model.model.layers.{*}.block_sparse_moe.experts
+    dispatcher: mc2_udma # alltoall | mc2 | mc2_udma | chunkmoe
+    use_npu_fused_ops: true
 ```
 
 ---

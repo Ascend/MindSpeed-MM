@@ -293,6 +293,7 @@ class ChunkKDAFunction(torch.autograd.Function):
         # With qkv_layout="BNSD", q/k/v arrive head-major [B, H, T, K]
         # directly from the AscendC short conv, so their conversion is skipped;
         # g/beta still come from projections in the model layout.
+        raw_g = g  # Backward consumes the original token-major gate.
         if packed:
             if qkv_layout == "BNSD":
                 # [1, H, T, K] -> [H, T, K] (packed NTD), a view of the
@@ -390,7 +391,7 @@ class ChunkKDAFunction(torch.autograd.Function):
         )
 
         ctx.save_for_backward(
-            q, k, v, g, beta, A_log, dt_bias,
+            q, k, v, raw_g, beta, A_log, dt_bias,
             Aqk, Akk, gk, w, qg, kg, v_new, h, q_rstd, k_rstd,
         )
         ctx.beta_dtype = beta_dtype
@@ -425,11 +426,12 @@ class ChunkKDAFunction(torch.autograd.Function):
 
         is_varlen = ctx.cu_seqlens_host is not None
         if is_varlen:
-            # Keep the model's [1,T,H,K] output contract.
-            do = _bsnd_to_ntd(do)
-        else:
-            # grad_out is [B, T, H, K]; the kernel consumes [B, H, T, K].
-            do = do.transpose(1, 2).contiguous()
+            do = do.squeeze(0)
+            g = g.squeeze(0)
+        do = do.contiguous()
+        g = g.contiguous()
+        # Forward saves effective beta as [B,H,T] or [H,T].
+        beta = beta.transpose(-2, -1).contiguous()
 
         gate_A_log = A_log if ctx.use_gate_in_kernel else None
         gate_dt_bias = dt_bias if ctx.use_gate_in_kernel else None
@@ -461,6 +463,7 @@ class ChunkKDAFunction(torch.autograd.Function):
             use_exp2=True,
             state_v_first=False,
             implementation="optimized",
+            layout="NTD" if is_varlen else "BNSD",
             q_rstd=q_rstd,
             k_rstd=k_rstd,
         )
@@ -476,11 +479,9 @@ class ChunkKDAFunction(torch.autograd.Function):
                 dq, dk, dv = (t.unsqueeze(0) for t in (dq, dk, dv))
             else:
                 dq, dk, dv = map(_ntd_to_bsnd, (dq, dk, dv))
-            db, dg = _nt_to_bsh(db), _ntd_to_bsnd(dg)
-        else:
-            if ctx.qkv_layout == "BSND":
-                dq, dk, dv = map(_bnsd_to_bsnd, (dq, dk, dv))
-            db, dg = _bhs_to_bsh(db), _bnsd_to_bsnd(dg)
+            db, dg = db.unsqueeze(0), dg.unsqueeze(0)
+        elif ctx.qkv_layout == "BSND":
+            dq, dk, dv = map(_bnsd_to_bsnd, (dq, dk, dv))
 
         # The kernels fuse the Q/K l2norm in both directions, so dq/dk are
         # already w.r.t. the raw model inputs; db was chained back to the raw

@@ -500,7 +500,7 @@ def ep_mc2_udma_forward(
     if ep_balance_strategy is not None:
         raise NotImplementedError("mc2_udma does not support EP load balancing.")
     ep_size = dist.get_world_size(ep_group)
-    if num_experts % ep_size != 0:
+    if num_experts % ep_size:
         raise ValueError("Number of experts must be divisible by expert parallel size.")
     initialize_udma_group(ep_group)
     if skip_moe_pad_tokens:
@@ -519,7 +519,6 @@ def ep_mc2_udma_forward(
         selected_experts = force_ep_balance(num_experts, selected_experts)
 
     hidden_states = hidden_states.view(-1, hidden_states.shape[-1])
-    ep_size = dist.get_world_size(ep_group)
     ep_rank = dist.get_rank(ep_group)
     num_local_experts = num_experts // ep_size
 
