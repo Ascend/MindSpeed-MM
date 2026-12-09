@@ -215,7 +215,7 @@ def object_class(model, video_dict, device):
     video_results = []
     for info in tqdm(video_dict, disable=get_rank() > 0):
         if 'auxiliary_info' not in info:
-            raise "Auxiliary info is not in json, please check your json."
+            raise ValueError("Auxiliary info is not in json, please check your json.")
         object_info = info['auxiliary_info']['object']
         for video_path in info['video_list']:
             video_tensor = load_video(video_path, num_frames=16)
@@ -249,7 +249,7 @@ def multiple_objects(model, video_dict, device):
     video_results = []
     for info in tqdm(video_dict, disable=get_rank() > 0):
         if 'auxiliary_info' not in info:
-            raise "Auxiliary info is not in json, please check your json."
+            raise ValueError("Auxiliary info is not in json, please check your json.")
         object_info = info['auxiliary_info']['object']
         for video_path in info['video_list']:
             video_tensor = load_video(video_path, num_frames=16)
@@ -283,7 +283,7 @@ def color(model, video_dict, device):
     video_results = []
     for info in tqdm(video_dict, disable=get_rank() > 0):
         if 'auxiliary_info' not in info:
-            raise "Auxiliary info is not in json, please check your json."
+            raise ValueError("Auxiliary info is not in json, please check your json.")
         color_info = info['auxiliary_info']['color']
         object_info = info['prompt']
         object_info = object_info.replace('a ', '').replace('an ', '').replace(color_info, '').strip()
@@ -323,7 +323,7 @@ def scene(model, video_dict, device):
     transform = tag2text_transform(384)
     for info in tqdm(video_dict, disable=get_rank() > 0):
         if 'auxiliary_info' not in info:
-            raise "Auxiliary info is not in json, please check your json."
+            raise ValueError("Auxiliary info is not in json, please check your json.")
         scene_info = info['auxiliary_info']['scene']
         for video_path in info['video_list']:
             video_array = load_video(video_path, num_frames=16, return_tensor=False, width=384, height=384)
@@ -437,7 +437,7 @@ def appearance_style(clip_model, video_dict, device, sample="rand"):
     image_transform = clip_transform_Image(224)
     for info in tqdm(video_dict, disable=get_rank() > 0):
         if 'auxiliary_info' not in info:
-            raise "Auxiliary info is not in json, please check your json."
+            raise ValueError("Auxiliary info is not in json, please check your json.")
         query = info['auxiliary_info']['appearance_style']
         text = clip.tokenize([query]).to(device)
         video_list = info['video_list']
