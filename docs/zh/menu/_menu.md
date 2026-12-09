@@ -1,8 +1,8 @@
 # MindSpeed MM
 
-- [MindSpeed MM简介](overview.md)
+- [MindSpeed MM简介](../introduction/overview.md)
 - [软件安装](../guides/installation/install_guide.md)
-- [模型使用](supported_models.md)
+- [模型使用](../introduction/supported_models.md)
 - [特性说明]()
   - [特性列表](../features/supported_features.md)
   - [并行特性]()
