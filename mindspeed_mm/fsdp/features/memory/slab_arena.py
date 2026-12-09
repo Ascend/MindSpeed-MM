@@ -390,6 +390,14 @@ class SlabArena:
             slab.buf = None
         self._free.clear()
 
+    def end_iteration(self):
+        """Reuse retained slabs in a stable order on the next iteration."""
+        # Backward releases slabs in approximately reverse allocation order.
+        # Preserving that release order in the free list makes successive
+        # forwards alternate their host buffers. Keep the address order stable
+        # so the same transfers reuse the same pinned allocations each step.
+        self._free.sort(key=lambda slab: slab.buf.data_ptr())
+
     def stats(self):
         owned = self._active + self._free
         total_cap = sum(s.capacity for s in owned)

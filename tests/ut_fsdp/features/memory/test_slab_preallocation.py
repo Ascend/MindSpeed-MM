@@ -35,6 +35,22 @@ def test_preallocate_rejects_non_retained_pool():
         arena.preallocate(1)
 
 
+def test_iteration_boundary_preserves_slab_order_after_reverse_release():
+    arena = SlabArena(slab_size_bytes=4096, pin_memory=False, pool_policy="all")
+    arena.preallocate(3)
+    arena.end_iteration()
+    expected = [slab.buf.data_ptr() for slab in arena._free]
+    payload = torch.zeros(4096, dtype=torch.uint8)
+
+    for _ in range(3):
+        buffers = [arena.register(payload) for _ in range(3)]
+        assert [buf.slab.buf.data_ptr() for buf in buffers] == expected
+        for buf in reversed(buffers):
+            arena.free(buf)
+        arena.end_iteration()
+        assert arena.stats()["total_slabs"] == 3
+
+
 @pytest.mark.parametrize(
     "overrides, match",
     [

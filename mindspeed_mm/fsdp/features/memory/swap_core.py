@@ -739,6 +739,7 @@ class SwapCache:
         self._d2h_in_flight.clear()
         self.hbm_bytes = 0
         self.ddr_bytes = 0
+        self._cpu_arena.end_iteration()
         # Empty slabs of a pooled arena deliberately keep their physical memory
         # for the next iteration; call release_empty_slabs() explicitly to
         # return it to the torch host cache (not directly to the OS).
