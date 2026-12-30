@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import os
 from typing import Tuple, Optional
 from dataclasses import dataclass
 import math
@@ -93,6 +94,38 @@ def do_ring_context_parallel(q, k, v, head_num, softmax_scale, attn_mask, dropou
     return output
 
 
+def _npu_fusion_attention_dispatch(
+        q, k, v, head_num, layout, pse, attn_mask,
+        actual_seq_qlen, actual_seq_kvlen, softmax_scale,
+        dropout_p, sparse_mode):
+    # P7 FA v3 (WAN_FA_V3=1): v3 kernel for BNSD non-varlen inputs; graph-capture friendly.
+    if os.environ.get("WAN_FA_V3", "0") == "1" and str(layout).upper() == "BNSD":
+        if actual_seq_qlen:
+            raise ValueError("WAN_FA_V3 supports non-varlen BNSD inputs only")
+        return torch_npu.npu_fusion_attention_v3(
+            q, k, v, head_num, layout,
+            pse=pse,
+            padding_mask=None,
+            atten_mask=attn_mask,
+            scale=softmax_scale,
+            keep_prob=1 - dropout_p,
+            inner_precise=0,
+            sparse_mode=sparse_mode,
+        )[0]
+    return torch_npu.npu_fusion_attention(
+        q, k, v, head_num, layout,
+        pse=pse,
+        padding_mask=None,
+        atten_mask=attn_mask,
+        actual_seq_qlen=actual_seq_qlen,
+        actual_seq_kvlen=actual_seq_kvlen,
+        scale=softmax_scale,
+        keep_prob=1 - dropout_p,
+        inner_precise=0,
+        sparse_mode=sparse_mode,
+    )[0]
+
+
 def do_npu_fusion_attention(
         q, k, v,
         head_num,
@@ -118,31 +151,15 @@ def do_npu_fusion_attention(
             depth=depth,
             custom_check_fn=lambda x: x.storage().size() >= q.storage().size()
         ):
-            output = torch_npu.npu_fusion_attention(
-                q, k, v, head_num, layout,
-                pse=pse,
-                padding_mask=None,
-                atten_mask=attn_mask,
-                actual_seq_qlen=actual_seq_qlen,
-                actual_seq_kvlen=actual_seq_kvlen,
-                scale=softmax_scale,
-                keep_prob=1 - dropout_p,
-                inner_precise=0,
-                sparse_mode=sparse_mode
-            )[0]
+            output = _npu_fusion_attention_dispatch(
+                q, k, v, head_num, layout, pse, attn_mask,
+                actual_seq_qlen, actual_seq_kvlen, softmax_scale,
+                dropout_p, sparse_mode)
     else:
-        output = torch_npu.npu_fusion_attention(
-            q, k, v, head_num, layout,
-            pse=pse,
-            padding_mask=None,
-            atten_mask=attn_mask,
-            actual_seq_qlen=actual_seq_qlen,
-            actual_seq_kvlen=actual_seq_kvlen,
-            scale=softmax_scale,
-            keep_prob=1 - dropout_p,
-            inner_precise=0,
-            sparse_mode=sparse_mode
-        )[0]
+        output = _npu_fusion_attention_dispatch(
+            q, k, v, head_num, layout, pse, attn_mask,
+            actual_seq_qlen, actual_seq_kvlen, softmax_scale,
+            dropout_p, sparse_mode)
     return output
 
 

@@ -167,6 +167,12 @@ class WanFlowMatchScheduler():
         return prev_sample
 
     def _training_weight(self, timestep):
+        # P4 graph (WAN_GRAPH_MODE=1): capture-friendly constant weight short-circuit.
+        # The harness sets _graph_training_weight before capture so that no dynamic
+        # argmin/index behavior happens inside the graph.
+        graph_weight = getattr(self, "_graph_training_weight", None)
+        if graph_weight is not None:
+            return graph_weight
         if len(timestep) > 1:
             timestep = timestep[0]
         timestep_idx = torch.argmin((self.timesteps - timestep.to(self.timesteps.device)).abs())

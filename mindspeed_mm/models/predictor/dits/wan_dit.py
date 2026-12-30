@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import math
+import os
 from contextlib import nullcontext
 from functools import partial
 from typing import List, Optional, Tuple, Union
@@ -243,17 +244,30 @@ class WanDiT(MultiModalModule):
             return buffers[0].device
 
     def sinusoidal_embedding_1d(self, dim, position, theta=10000):
+        # Full-graph capture: return a replicated DTensor because the FSDP2
+        # time_embedding linear weight is DTensor-sharded.
+        from torch.distributed.tensor import DTensor, Replicate
+
+        local_position = position.to_local() if hasattr(position, "to_local") else position
         sinusoid = torch.outer(
-            position.type(torch.float64),
+            local_position.type(torch.float64),
             torch.pow(
                 theta,
                 -torch.arange(
-                    dim // 2, dtype=torch.float64, device=position.device
+                    dim // 2, dtype=torch.float64, device=local_position.device
                 ).div(dim // 2),
             ),
         )
         embs = torch.cat([torch.cos(sinusoid), torch.sin(sinusoid)], dim=1)
-        return embs.to(position.dtype)
+        local_output = embs.to(local_position.dtype)
+        if os.environ.get("WAN_GRAPH_MODE", "0") == "1" and hasattr(position, "device_mesh"):
+            return DTensor.from_local(
+                local_output,
+                position.device_mesh,
+                [Replicate()],
+                run_check=False,
+            )
+        return local_output
 
     def _checkpointed_forward(self, blocks, x, *args):
         "Forward method with activation checkpointing."
@@ -314,12 +328,16 @@ class WanDiT(MultiModalModule):
         return x
 
     def patchify(self, embs: torch.Tensor):
-        # get f, h, w from b c f h w
-        grid_sizes = embs.shape[2:]
+        # Full-graph capture: einops does not understand DTensor-local/global
+        # sharding.  Use the local tensor and keep the local grid for capture.
+        from torch.distributed.tensor import DTensor
 
-        # b c f h w  -> b (f h w) c
-        patch_out = rearrange(embs, "b c f h w -> b (f h w) c").contiguous()
-
+        local_embs = embs.to_local() if isinstance(embs, DTensor) else embs
+        grid_sizes = local_embs.shape[2:]
+        patch_out = rearrange(
+            local_embs,
+            "b c f h w -> b (f h w) c",
+        ).contiguous()
         return patch_out, grid_sizes
 
     def unpatchify(self, embs, frames, height, width):
@@ -349,11 +367,23 @@ class WanDiT(MultiModalModule):
         if self.pre_process:
             timestep = timestep.to(x[0].device)
             if self.seperated_timestep:  # wan2.2 5B
-                timestep = torch.concat([
-                    torch.zeros((1, x.shape[3] * x.shape[4] // 4), dtype=x.dtype, device=x.device),
-                    torch.ones((x.shape[2] - 1, x.shape[3] * x.shape[4] // 4), dtype=x.dtype,
-                               device=x.device) * timestep
-                ])
+                from torch.distributed.tensor import DTensor, Replicate
+                zero_mask = torch.zeros(
+                    (1, x.shape[3] * x.shape[4] // 4), dtype=x.dtype, device=x.device
+                )
+                one_mask = torch.ones(
+                    (x.shape[2] - 1, x.shape[3] * x.shape[4] // 4),
+                    dtype=x.dtype,
+                    device=x.device,
+                )
+                if os.environ.get("WAN_GRAPH_MODE", "0") == "1" and isinstance(x, DTensor):
+                    zero_mask = DTensor.from_local(
+                        zero_mask, x.device_mesh, [Replicate()], run_check=False
+                    )
+                    one_mask = DTensor.from_local(
+                        one_mask, x.device_mesh, [Replicate()], run_check=False
+                    )
+                timestep = torch.cat([zero_mask, one_mask * timestep])
             if timestep.ndim == 2:
                 ts_seq_len = timestep.shape[1]
                 timestep = timestep.flatten()
@@ -364,6 +394,18 @@ class WanDiT(MultiModalModule):
             timestep = self.sinusoidal_embedding_1d(self.freq_dim, timestep)
             if ts_seq_len is not None and not self.seperated_timestep:
                 timestep = timestep.unflatten(0, (-1, ts_seq_len))
+            from torch.distributed.tensor import DTensor, Replicate
+            first_time_linear = self.time_embedding[0]
+            if os.environ.get("WAN_GRAPH_MODE", "0") == "1":
+                if isinstance(first_time_linear.weight, DTensor) and not isinstance(timestep, DTensor):
+                    timestep = DTensor.from_local(
+                        timestep,
+                        first_time_linear.weight.device_mesh,
+                        [Replicate()],
+                        run_check=False,
+                    )
+                elif isinstance(timestep, DTensor) and not isinstance(first_time_linear.weight, DTensor):
+                    timestep = timestep.to_local()
             times = self.time_embedding(timestep)
             if self.seperated_timestep:
                 times = times.unsqueeze(0)
@@ -377,10 +419,21 @@ class WanDiT(MultiModalModule):
             bs = prompt.size(0)
             prompt = prompt.view(bs, -1, prompt.size(-1))
             if prompt_mask is not None:
-                seq_lens = prompt_mask.view(bs, -1).sum(dim=-1)
-                seq_lens = seq_lens.to(torch.int64)
-                for i, seq_len in enumerate(seq_lens):
-                    prompt[i, seq_len:] = 0
+                # Full-graph capture: mask-multiply is DTensor-safe; item-wise
+                # prompt[i, seq_len:] assignment would mix local and DTensor.
+                prompt = prompt * prompt_mask.view(bs, -1).unsqueeze(-1)
+            from torch.distributed.tensor import DTensor, Replicate
+            first_text_linear = self.text_embedding.linear_1
+            if os.environ.get("WAN_GRAPH_MODE", "0") == "1":
+                if not isinstance(prompt, DTensor) and isinstance(first_text_linear.weight, DTensor):
+                    prompt = DTensor.from_local(
+                        prompt,
+                        first_text_linear.weight.device_mesh,
+                        [Replicate()],
+                        run_check=False,
+                    )
+                elif isinstance(prompt, DTensor) and not isinstance(first_text_linear.weight, DTensor):
+                    prompt = prompt.to_local()
             prompt_emb = self.text_embedding(prompt)
 
             # cat i2v & flf2v
@@ -395,6 +448,17 @@ class WanDiT(MultiModalModule):
                 x = torch.cat([x, i2v_vae_feature], dim=1)  # (b, c[x+y], f, h, w)
 
             # patch embedding
+            from torch.distributed.tensor import DTensor, Replicate
+            if os.environ.get("WAN_GRAPH_MODE", "0") == "1":
+                if not isinstance(x, DTensor) and isinstance(self.patch_embedding.weight, DTensor):
+                    x = DTensor.from_local(
+                        x,
+                        self.patch_embedding.weight.device_mesh,
+                        [Replicate()],
+                        run_check=False,
+                    )
+                elif isinstance(x, DTensor) and not isinstance(self.patch_embedding.weight, DTensor):
+                    x = x.to_local()
             patch_emb = self.patch_embedding(x.to(time_emb.dtype))
 
             embs, grid_sizes = self.patchify(patch_emb)
@@ -415,6 +479,30 @@ class WanDiT(MultiModalModule):
             embs = x
 
         rotary_pos_emb = self.rope(batch_size, frames, height, width)
+        # full graph input alignment: FSDP2 blocks receive DTensor activations
+        from torch.distributed.tensor import DTensor, Replicate
+        if os.environ.get("WAN_GRAPH_MODE", "0") == "1" and isinstance(time_emb, DTensor):
+            if not isinstance(embs, DTensor):
+                embs = DTensor.from_local(
+                    embs,
+                    time_emb.device_mesh,
+                    [Replicate()],
+                    run_check=False,
+                )
+            if not isinstance(prompt_emb, DTensor):
+                prompt_emb = DTensor.from_local(
+                    prompt_emb,
+                    time_emb.device_mesh,
+                    [Replicate()],
+                    run_check=False,
+                )
+            if not isinstance(rotary_pos_emb, DTensor):
+                rotary_pos_emb = DTensor.from_local(
+                    rotary_pos_emb,
+                    time_emb.device_mesh,
+                    [Replicate()],
+                    run_check=False,
+                )
 
         # RNG context
         if self.sequence_parallel:
@@ -696,8 +784,10 @@ class WanDiTBlock(nn.Module):
         recompute_skip_core_attention=False
     ):
         # Fixes the memory reorganization problem triggered when fast host dispatch
-        # and tensor multi-stream reuse occur simultaneously.
-        torch.npu.synchronize()
+        # and tensor multi-stream reuse occur simultaneously.  Device-wide sync is
+        # illegal inside NPUGraph capture and is disabled only for capture runs.
+        if os.environ.get("WAN_DIT_DISABLE_BLOCK_SYNC", "0") != "1":
+            torch.npu.synchronize()
 
         # before self attention process
         if recompute_skip_core_attention:
@@ -766,8 +856,30 @@ class WanDiTBlock(nn.Module):
         has_seq = time_emb.ndim == 4
         chunk_dim = 2 if has_seq else 1
 
+        # Full-graph capture: keep modulation and time_emb in the same dispatch
+        # world.  DTensor time_emb cannot be added to a plain local parameter.
+        from torch.distributed.tensor import DTensor, Replicate
+
+        modulation = self.modulation.to(dtype=modu_dtype, device=device)
+        if os.environ.get("WAN_GRAPH_MODE", "0") == "1":
+            if isinstance(time_emb, DTensor) and not isinstance(modulation, DTensor):
+                modulation = DTensor.from_local(
+                    modulation,
+                    time_emb.device_mesh,
+                    [Replicate()],
+                    run_check=False,
+                )
+            elif isinstance(modulation, DTensor) and not isinstance(time_emb, DTensor):
+                time_emb = time_emb.to(modu_dtype)
+                time_emb = DTensor.from_local(
+                    time_emb,
+                    modulation.device_mesh,
+                    [Replicate()],
+                    run_check=False,
+                )
+
         shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = (
-            self.modulation.to(dtype=modu_dtype, device=device) + time_emb.to(modu_dtype)
+            modulation + time_emb.to(modu_dtype)
         ).chunk(6, dim=chunk_dim)
         if has_seq:
             shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = (
